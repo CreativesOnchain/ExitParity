@@ -37,12 +37,15 @@ export function icon(k, n = 18) {
   return `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${shapes[k]}"/></svg>`;
 }
 
-// The two strands represent direct and broker records meeting the same price.
+// Two mirrored engravings made with the same family of cubic curves.
 export function strands() {
-  const lines = Array.from({ length: 62 }, (_, j) => {
-    const t = j / 61,
-      y = 51 + t * 145;
-    return `<path d="M-10 ${y} C120 ${y - 140 * t} 165 ${225 - 199 * t} 285 ${141 - 7 * t} C380 ${72 + 150 * t} 442 ${-105 + 260 * t} 590 ${88 + 65 * t}"/>`;
+  const paths = Array.from({ length: 68 }, (_, j) => {
+    const t = j / 67;
+    const d = `M-10 ${24 + 121 * t} C${80 + 110 * t} ${24 + 60 * t} ${195 - 95 * t} ${318 + 110 * t} ${329 - 90 * t} ${268 + 45 * t}
+      C${504 - 189 * t} ${199 - 36 * t} ${217 + 78 * t} ${50 + t * 70} ${163 - 5 * t} ${198 + 80 * t}
+      S${54 - 28 * t} ${375 - 120 * t} -10 ${390 - 106 * t}`;
+    return `<path d="${d}"/>`;
   }).join('');
-  return `<svg class="strands" viewBox="0 0 560 240" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="silk"><stop stop-color="#dbc2ff" stop-opacity="0"/><stop offset=".3" stop-color="#d1a7ff" stop-opacity=".18"/><stop offset=".65" stop-color="#dcc6ff" stop-opacity=".73"/><stop offset="1" stop-color="#bfefff" stop-opacity=".7"/></linearGradient></defs><g fill="none" stroke="url(#silk)" stroke-width=".9">${lines}</g></svg>`;
+  const print = `<svg viewBox="0 0 400 420" fill="none" stroke="currentColor" stroke-width="1.07">${paths}</svg>`;
+  return print + print;
 }

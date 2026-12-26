@@ -4,62 +4,12 @@ import * as sdk from '@stellar/stellar-sdk';
 import { verifyLedger } from '../public/live.js';
 
 const { Asset, Address, Networks, StrKey, TransactionBuilder, nativeToScVal, xdr } = sdk;
-const accounts = Object.fromEntries(
-  ['ada', 'bo', 'chi', 'admin', 'broker', 'issuer', 'sponsor'].map((name, i) => [
-    name,
-    StrKey.encodeEd25519PublicKey(new Uint8Array(32).fill(i + 1)),
-  ]),
+import { readFileSync } from 'node:fs';
+const fixture = JSON.parse(readFileSync(new URL('../public/evidence.json', import.meta.url)));
+const { receipts } = JSON.parse(
+  readFileSync(new URL('../public/testnet-receipts.json', import.meta.url)),
 );
-const contract = StrKey.encodeContract(new Uint8Array(32).fill(8));
-const assets = Object.fromEntries(
-  ['THKD', 'FUND'].map((code) => [
-    code,
-    {
-      issuer: accounts.issuer,
-      contract: new Asset(code, accounts.issuer).contractId(Networks.TESTNET),
-    },
-  ]),
-);
-const fixture = {
-  network: 'testnet',
-  rpc: 'https://ignored.invalid/',
-  stage: 'complete',
-  price: 10.77,
-  correctedPrice: 10.8,
-  contract,
-  assets,
-  accounts,
-  caseId: 'EP/FUND/A-HKD/2016-02-23',
-  wasmHash: 'ab'.repeat(32),
-  orders: ['ada', 'bo', 'chi'].map((name, index) => ({
-    id: index + 1,
-    name: ['Ada', 'Bo', 'Chi'][index],
-    address: accounts[name],
-    units: 10000,
-    route: index ? 'broker' : 'direct',
-    side: index === 2 ? 'buy' : 'sell',
-  })),
-  transactions: [
-    'accounts',
-    'issue',
-    'redeem',
-    'token',
-    'shares',
-    'wasm',
-    'deploy',
-    'propose',
-    'accept',
-    'correct',
-    'fund',
-    'pay-ada',
-    'restore',
-    'pay-bo',
-  ].map((id, i) => ({
-    id,
-    hash: (i + 1).toString(16).repeat(64),
-    ledger: 5 + i,
-  })),
-};
+const { accounts, contract, assets } = fixture;
 
 function serializeEntry(key, i) {
   const obj = xdr.LedgerKey.fromXdr(key, 'base64');
@@ -78,7 +28,7 @@ function serializeEntry(key, i) {
   }
   const line = new xdr.TrustLineEntry({
     ...obj.value,
-    balance: [108000n, 300n, 0n, 0n, 10000n][i] * 10000000n,
+    balance: [108000n, 300n, 0n, 0n, 10000n, 0n][i] * 10000000n,
     limit: 1_000_000_000_000_000n,
     flags: 1,
     ext: xdr.TrustLineEntryExt.v0(),
@@ -151,50 +101,7 @@ function view(transaction) {
 }
 
 function envelope(id) {
-  const { admin, broker, sponsor, ada, issuer } = accounts;
-  const role = { propose: broker, accept: admin, correct: admin, fund: sponsor, redeem: sponsor };
-  if (!role[id]) return;
-  const tx = new sdk.TransactionBuilder(new sdk.Account(role[id], '0'), {
-    fee: '100',
-    networkPassphrase: Networks.TESTNET,
-  });
-  if (id === 'redeem') {
-    tx.addOperation(
-      sdk.Operation.payment({
-        source: ada,
-        asset: new Asset('FUND', issuer),
-        destination: issuer,
-        amount: '10000',
-      }),
-    ).addOperation(
-      sdk.Operation.payment({
-        asset: new Asset('THKD', issuer),
-        destination: ada,
-        amount: '107700',
-      }),
-    );
-  } else {
-    const orders = fixture.orders.map((o) =>
-      nativeToScVal(
-        {
-          id: o.id,
-          recipient: o.address,
-          units: 10000n,
-          sell: o.side === 'sell',
-          brokered: o.route === 'broker',
-        },
-        { type: { id: ['symbol', 'u32'] } },
-      ),
-    );
-    const args =
-      id === 'correct'
-        ? [nativeToScVal(108000000n)]
-        : id === 'fund'
-          ? [new Address(sponsor).toScVal(), nativeToScVal(6000000000n)]
-          : [nativeToScVal(107700000n), xdr.ScVal.scvVec(orders)];
-    tx.addOperation(new sdk.Contract(contract).call(id, ...args));
-  }
-  return tx.setTimeout(30).build().toXDR();
+  return receipts[id].envelopeXdr;
 }
 
 // Real SDK/XDR round trips, with only HTTP replaced.
@@ -231,7 +138,13 @@ function client(mode = '') {
                   ],
                 },
               }
-            : { hash, ledger: tx.ledger, successful: true, envelope_xdr: envelope(tx.id) },
+            : {
+                hash,
+                ledger: tx.ledger,
+                successful: true,
+                created_at: tx.at,
+                envelope_xdr: envelope(tx.id),
+              },
       };
     }
     assert.equal(url, 'https://soroban-testnet.stellar.org');
@@ -255,8 +168,15 @@ function client(mode = '') {
           : {
               status: 'SUCCESS',
               txHash: tx.hash,
+              createdAt: Date.parse(tx.at) / 1000,
               ledger: tx.ledger,
-              envelopeXdr: envelope(mode === 'fake-approval' && tx.id === 'accept' ? 'propose' : tx.id),
+              envelopeXdr: envelope(
+                mode === 'fake-approval' && tx.id === 'accept'
+                  ? 'propose'
+                  : mode === 'fake-setup' && tx.id === 'issue'
+                    ? 'accounts'
+                    : tx.id,
+              ),
               events: { contractEventsXdr: [[payout(recipient)]] },
             };
     } else throw Error('Unexpected method ' + method);
@@ -364,5 +284,54 @@ test('Detect tampered identities, prices, SDK asset IDs, duplicate hashes and Wa
     change(fake);
     const report = await verifyLedger(fake, { sdk, fetch: client() });
     assert.equal(report.results.find((r) => r.id === id)?.status, 'mismatch', id);
+  }
+});
+
+test('A real hash with an unrelated signed issuance envelope cannot pass verification', async () => {
+  const result = await verifyLedger(fixture, { sdk, fetch: client('fake-setup') });
+  assert.equal(result.status, 'mismatch');
+});
+test('Refuse tampering with the recorded timeline and the exact negative test requests', async () => {
+  for (const alter of [
+    (e) => {
+      e.snapshots[6].owed = 0;
+    },
+    (e) => {
+      e.snapshots[6].boTrustline = true;
+    },
+    (e) => {
+      e.snapshots[0].sponsorTHKD += 50;
+    },
+    (e) => {
+      e.snapshots[1].ledger = 0;
+    },
+    (e) => {
+      e.checks[1].transaction = e.checks[2].transaction;
+    },
+    (e) => {
+      e.checks[6].error = 'Error(Contract, #10)';
+    },
+    (e) => {
+      e.checks.length = 0;
+    },
+    (e) => {
+      e.accounts.admin = e.accounts.sponsor;
+    },
+    (e) => {
+      e.transactions.push({ ...e.transactions.at(-1), id: 'also', hash: '1'.repeat(64) });
+    },
+  ]) {
+    const e = structuredClone(fixture);
+    alter(e);
+    let calls = 0;
+    const result = await verifyLedger(e, {
+      sdk,
+      fetch: async () => {
+        calls++;
+        throw Error('No network needed');
+      },
+    });
+    assert.equal(result.status, 'mismatch', String(alter));
+    assert.equal(calls, 0);
   }
 });

@@ -1,25 +1,54 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#f7f8fb">
-<title>ExitParity · Stellar Testnet</title>
-<meta name="description" content="Review a tokenized fund correction, challenge the broker records and independently verify both investor payouts on Stellar Testnet.">
-<link rel="icon" href="./mark.svg" type="image/svg+xml">
-<link rel="preload" href="./vendor/inter.woff2" as="font" crossorigin>
-<link rel="stylesheet" href="./style.css">
-<script src="./vendor/stellar-sdk.min.js" defer></script>
-<script type="module" src="./app.js"></script>
-</head>
-<body>
-<header><div class="wrap bar">
-<a href="#overview" aria-label="ExitParity overview" class="brand"><img src="./mark.svg" alt="">ExitParity</a>
-<nav id="nav" aria-label="Main"></nav>
-<div class="tools"><button class="network" data-action="network"><i class="dot"></i>Stellar Testnet</button><button id="run" data-action="run" class="btn outline">New run</button></div>
-</div></header>
-<main id="main" class="wrap"><p class="loading" role="status">Opening the settlement record…</p></main>
-<footer class="wrap"><div><b>ExitParity</b> <span>by CreativesOnChain</span></div><div class="footlinks"><span>Synthetic trades · Test assets only</span><button data-action="about">About this demo</button><a href="https://creativesonchain.github.io/ExitParity/walkthrough.mp4" target="_blank" rel="noopener">82s walkthrough</a><a href="https://github.com/CreativesOnchain/ExitParity" target="_blank" rel="noopener">GitHub ↗</a></div></footer>
-<dialog id="drawer" aria-labelledby="dialogTitle"><div id="pane"></div></dialog>
-<div id="toast" role="status"></div>
-<noscript>Enable JavaScript to inspect the Testnet evidence.</noscript>
-</body></html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#fafaf8" />
+    <title>ExitParity · Stellar Testnet</title>
+    <meta
+      name="description"
+      content="Review a tokenized fund correction, challenge the broker records and independently verify both investor payouts on Stellar Testnet."
+    />
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="preload" href="./vendor/inter.woff2" as="font" crossorigin />
+    <link rel="stylesheet" href="./style.css" />
+    <script src="./vendor/stellar-sdk.min.js" defer></script>
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main" data-action="skip">Skip navigation</a>
+    <header>
+      <div class="wrap bar">
+        <a href="#overview" aria-label="ExitParity overview" class="brand"
+          ><img src="./mark.svg" alt="" />ExitParity</a
+        >
+        <nav id="nav" aria-label="Main"></nav>
+        <div class="tools">
+          <button class="network" data-action="network"><i class="dot"></i>Stellar Testnet</button
+          ><button id="run" data-action="run" class="btn outline">New run</button>
+        </div>
+      </div>
+    </header>
+    <main id="main" class="wrap" tabindex="-1">
+      <p class="loading" role="status">Opening the settlement record…</p>
+    </main>
+    <footer class="wrap">
+      <div><b>ExitParity</b> <span>by CreativesOnChain</span></div>
+      <div class="footlinks">
+        <span>Synthetic trades · Test assets only</span
+        ><button data-action="about">About this demo</button
+        ><a
+          href="https://creativesonchain.github.io/ExitParity/walkthrough.mp4"
+          target="_blank"
+          rel="noopener"
+          >Watch demo</a
+        ><a href="https://github.com/CreativesOnchain/ExitParity" target="_blank" rel="noopener"
+          >GitHub ↗</a
+        >
+      </div>
+    </footer>
+    <dialog id="drawer" aria-labelledby="dialogTitle"><div id="pane"></div></dialog>
+    <div id="toast" role="status"></div>
+    <noscript>Enable JavaScript to inspect the Testnet evidence.</noscript>
+  </body>
+</html>

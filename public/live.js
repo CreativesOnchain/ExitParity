@@ -110,16 +110,252 @@ function compareBook(e, orders) {
   }
 }
 
-// Read the actual historical transactions. Replacing the broker proposal or
-// acceptance with another successful transaction must not pass verification.
-function verifyAction(sdk, receipt, record, e) {
+// Consistency of recorded examples is distinct from network inclusion. Each failed
+// simulation is an unsigned request. The node does not retain proof of its outcome.
+export function checkReplay(e, sdk) {
   const { TransactionBuilder, Networks, Address, scValToNative } = sdk;
-  const { admin, broker, sponsor, ada, issuer } = e.accounts;
-  const role = { propose: broker, accept: admin, correct: admin, fund: sponsor };
+  const a = e.accounts;
+  requireMatch(e.schema === 1 && e.rpc === RPC, 'Unexpected evidence format or network endpoint.');
+  requireMatch(
+    new Set([a.issuer, a.admin, a.broker, a.sponsor, a.ada, a.bo, a.chi]).size === 7,
+    'The demonstration requires seven distinct Testnet identities.',
+  );
+  const tx = e.transactions;
+  requireMatch(
+    tx.length === requiredReceipts.length &&
+      tx.every(
+        (t, i) =>
+          t.id === requiredReceipts[i] &&
+          Number.isSafeInteger(t.ledger) &&
+          t.ledger > 0 &&
+          (!i || tx[i - 1].ledger <= t.ledger),
+      ),
+    'Unexpected receipt order, count or ledger.',
+  );
+  const stages = ['issue', 'setup', 'close', 'correct', 'fund', 'ada', 'block', 'retry', 'complete'];
+  const anchors = [1, 6, 8, 9, 10, 11, 11, 13, 13];
+  requireMatch(e.snapshots?.length === stages.length, 'Expected nine recorded stages.');
+  for (const [i, s] of e.snapshots.entries()) {
+    const paid = i < 5 ? 0 : i < 7 ? 300 : 600;
+    const expected = {
+      stage: stages[i],
+      contractStage: [null, 0, 2, 3, 4, 4, 4, 5, 5][i],
+      paid,
+      owed: i < 3 ? 0 : 600 - paid,
+      reserve: i < 4 ? 0 : 600 - paid,
+      adaTHKD: i === 0 ? 0 : i < 5 ? 107700 : 108000,
+      boTHKD: i < 7 ? 0 : 300,
+      chiTHKD: 0,
+      sponsorTHKD: i === 0 ? 108300 : i < 4 ? 600 : 0,
+      boTrustline: i >= 7,
+      adaFUND: i === 0 ? 10000 : 0,
+      brokerFUND: 10000,
+    };
+    requireMatch(
+      Number.isSafeInteger(s.ledger) &&
+        s.ledger >= tx[anchors[i]].ledger &&
+        (!i || s.ledger >= e.snapshots[i - 1].ledger) &&
+        (!tx[anchors[i] + 1] || s.ledger <= tx[anchors[i] + 1].ledger) &&
+        Object.entries(expected).every(([key, value]) => s[key] === value),
+      'Recorded amounts, status or ledger differ at ' + stages[i] + '.',
+    );
+  }
+  // Match the executable intent, including swap and omission which both return #6.
+  const attempts = [
+    ['wrong-signer', a.admin, 'propose', 'Error(Auth, InvalidAction)', 6],
+    ['swap', a.admin, 'verify', 6, 7],
+    ['omission', a.admin, 'verify', 6, 7],
+    ['wrong-price', a.admin, 'correct', 7, 8],
+    ['underfund', a.sponsor, 'fund', 8, 9],
+    ['buyer', a.sponsor, 'pay', 10, 10],
+    ['blocked', a.sponsor, 'pay', 13, 11],
+    ['duplicate', a.admin, 'pay', 11, 13],
+  ];
+  requireMatch(e.checks?.length === attempts.length, 'Missing or extra simulation examples.');
+  for (const [index, [id, source, method, code, after]] of attempts.entries()) {
+    const c = e.checks[index];
+    const message = 'Recorded simulation does not describe ' + id + '.';
+    const expected = typeof code === 'number' ? 'Error(Contract, #' + code + ')' : code;
+    requireMatch(
+      c.id === id &&
+        c.kind === 'simulation' &&
+        c.error === expected &&
+        c.detail?.includes(expected) &&
+        c.mode === (index === 0 ? 'enforce' : 'record') &&
+        Number.isSafeInteger(c.ledger) &&
+        c.ledger >= tx[after].ledger &&
+        (!tx[after + 1] || c.ledger <= tx[after + 1].ledger),
+      message,
+    );
+    const env = TransactionBuilder.fromXDR(c.transaction, Networks.TESTNET);
+    const op = env.operations[0];
+    const fn = op?.func?.value;
+    requireMatch(
+      env.operations.length === 1 &&
+        !env.signatures.length &&
+        env.source === source &&
+        !op.source &&
+        fn?.functionName?.toString() === method &&
+        Address.fromScAddress(fn.contractAddress).toString() === e.contract,
+      message,
+    );
+    const args = fn.args.map((x) => scValToNative(x));
+    if (index < 3) {
+      const rows = args[1];
+      const count = index === 2 ? 1 : 3;
+      requireMatch(args.length === 2 && args[0] === 107700000n && rows?.length === count, message);
+      const people = [a.ada, a.bo, a.chi];
+      for (let j = 0; j < count; j++) {
+        const row = rows[j];
+        requireMatch(
+          row.id === j + 1 &&
+            row.recipient === people[j] &&
+            row.units === 10000n &&
+            row.brokered === j > 0 &&
+            row.sell === (index === 1 ? j !== 1 : j !== 2),
+          message,
+        );
+      }
+      if (index === 0) {
+        const auth = op.auth?.[0];
+        requireMatch(
+          op.auth?.length === 1 &&
+            auth.credentials.type === 'sorobanCredentialsSourceAccount' &&
+            auth.rootInvocation.function.value.toXdr('base64') === fn.toXdr('base64'),
+          message,
+        );
+      }
+    } else {
+      const want = [[107600000n], [a.sponsor, 599n * SCALE], [3], [2], [2]][index - 3];
+      requireMatch(args.length === want.length && args.every((v, i) => v === want[i]), message);
+    }
+  }
+}
+
+// Recompute transaction hashes from the retrieved envelopes, including all
+// setup operations. A valid unrelated transaction is not evidence for this case.
+function verifyAction(sdk, receipt, record, e) {
+  const { TransactionBuilder, Networks, Address, StrKey, hash, xdr, scValToNative } = sdk;
+  const { admin, broker, sponsor, ada, bo, issuer } = e.accounts;
   const method = record.id;
-  if (method !== 'redeem' && !Object.hasOwn(role, method)) return;
+  const role = { propose: broker, accept: admin, correct: admin, restore: bo };
+  const mismatch = 'Signed transaction differs for ' + method + '.';
   if (!receipt.envelopeXdr) partial('The original signed transaction is unavailable.');
   const tx = TransactionBuilder.fromXDR(receipt.envelopeXdr, Networks.TESTNET);
+  const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  requireMatch(
+    tx.signatures.length > 0 &&
+      hex(tx.hash()) === record.hash &&
+      tx.source === (role[method] ?? sponsor) &&
+      Number(receipt.createdAt) * 1000 === Date.parse(record.at),
+    mismatch,
+  );
+  const ops = tx.operations;
+  const firstOp = ops[0];
+  const matchesAsset = (asset, code) => asset?.code === code && asset.issuer === issuer;
+  if (method === 'accounts') {
+    const members = [issuer, admin, broker, ada, bo, e.accounts.chi];
+    requireMatch(
+      ops.length === members.length &&
+        members.every((key) => ops.some((op) => op.type === 'createAccount' && op.destination === key)),
+      mismatch,
+    );
+    return;
+  }
+  if (method === 'issue') {
+    const lines = [
+      [ada, 'FUND'],
+      [broker, 'FUND'],
+      [ada, 'THKD'],
+      [e.accounts.chi, 'THKD'],
+      [sponsor, 'THKD'],
+    ];
+    const payments = [
+      [ada, 'FUND', 10000],
+      [broker, 'FUND', 10000],
+      [sponsor, 'THKD', 108300],
+    ];
+    requireMatch(
+      ops.length === 8 &&
+        lines.every(
+          ([key, code], i) =>
+            ops[i].type === 'changeTrust' && ops[i].source === key && matchesAsset(ops[i].line, code),
+        ) &&
+        payments.every(([key, code, amount], i) => {
+          const op = ops[i + 5];
+          return (
+            op.type === 'payment' &&
+            op.source === issuer &&
+            op.destination === key &&
+            matchesAsset(op.asset, code) &&
+            Number(op.amount) === amount
+          );
+        }),
+      mismatch,
+    );
+    return;
+  }
+  if (method === 'restore') {
+    requireMatch(
+      ops.length === 1 &&
+        firstOp.type === 'changeTrust' &&
+        (firstOp.source ?? tx.source) === bo &&
+        matchesAsset(firstOp.line, 'THKD') &&
+        Number(firstOp.limit) > 0,
+      mismatch,
+    );
+    return;
+  }
+  if (method === 'wasm') {
+    requireMatch(
+      ops.length === 1 &&
+        firstOp.func?.type === 'hostFunctionTypeUploadContractWasm' &&
+        hex(hash(firstOp.func.value)) === e.wasmHash,
+      mismatch,
+    );
+    return;
+  }
+  if (['shares', 'token', 'deploy'].includes(method)) {
+    const body = firstOp?.func?.value;
+    requireMatch(ops.length === 1 && body?.contractIdPreimage, mismatch);
+    const preimage = xdr.HashIdPreimage.envelopeTypeContractId(
+      new xdr.HashIdPreimageContractId({
+        networkId: hash(new TextEncoder().encode(Networks.TESTNET)),
+        contractIdPreimage: body.contractIdPreimage,
+      }),
+    );
+    const expected =
+      method === 'deploy' ? e.contract : e.assets[method === 'shares' ? 'FUND' : 'THKD'].contract;
+    requireMatch(
+      StrKey.encodeContract(hash(preimage.toXdr())) === expected && record.created === expected,
+      mismatch,
+    );
+    if (method === 'deploy') {
+      const args = body.constructorArgs.map((x) => scValToNative(x));
+      requireMatch(
+        hex(body.executable.wasmHash.value) === e.wasmHash &&
+          args.length === 4 &&
+          args[0] === admin &&
+          args[1] === broker &&
+          args[2] === e.assets.THKD.contract &&
+          args[3] === e.caseId,
+        mismatch,
+      );
+    }
+    return;
+  }
+  if (method === 'pay-ada' || method === 'pay-bo') {
+    const fn = firstOp?.func?.value;
+    requireMatch(
+      ops.length === 1 &&
+        fn?.functionName?.toString() === 'pay' &&
+        Address.fromScAddress(fn.contractAddress).toString() === e.contract &&
+        fn.args.length === 1 &&
+        scValToNative(fn.args[0]) === (method === 'pay-ada' ? 1 : 2),
+      mismatch,
+    );
+    return;
+  }
   if (method === 'redeem') {
     const [burn, cash] = tx.operations;
     requireMatch(
@@ -144,7 +380,7 @@ function verifyAction(sdk, receipt, record, e) {
   const fn = tx.operations[0]?.func?.value;
   requireMatch(
     tx.operations.length === 1 &&
-      tx.source === role[method] &&
+      tx.source === (role[method] ?? sponsor) &&
       fn?.functionName?.toString() === method &&
       Address.fromScAddress(fn.contractAddress).toString() === e.contract,
     'Contract, source or method differs for ' + method + '.',
@@ -246,8 +482,9 @@ export async function verifyLedger(e, options = {}) {
   let invalid;
   try {
     invalid = validateManifest(e, sdk);
-  } catch {
-    invalid = 'Invalid receipt format.';
+    if (!invalid && e.stage === 'complete') checkReplay(e, sdk);
+  } catch (err) {
+    invalid = err instanceof VerificationError ? err.message : 'Invalid receipt format.';
   }
   if (invalid) {
     add('evidence', 'mismatch', invalid);
@@ -315,6 +552,7 @@ export async function verifyLedger(e, options = {}) {
       ledger: older.ledger,
       txHash: older.hash,
       envelopeXdr: older.envelope_xdr,
+      createdAt: Date.parse(older.created_at) / 1000,
     };
     if (tx.id === 'pay-ada' || tx.id === 'pay-bo')
       entry.operations = (await archive(tx.hash, '/operations'))?._embedded?.records;
@@ -389,6 +627,7 @@ export async function verifyLedger(e, options = {}) {
       ['chi', 'THKD', 0n],
       ['ada', 'FUND', 0n],
       ['broker', 'FUND', 10000n],
+      ['sponsor', 'THKD', 0n],
     ];
     const keys = expected.map(([name, code]) =>
       xdr.LedgerKey.trustline(
@@ -408,7 +647,7 @@ export async function verifyLedger(e, options = {}) {
         'Current ' + code + ' balance differs for ' + role + '. A later transfer could change this.',
       );
     }
-    return 'All five live trustlines match the expected final balances.';
+    return 'All six live trustlines match the expected final balances.';
   });
 
   // Fetch real receipts once and reuse them for event checks. Older records can
@@ -460,7 +699,12 @@ export async function verifyLedger(e, options = {}) {
       partial(
         detail + (agedOut ? ' Some receipts are outside available history.' : ' Some lookups failed.'),
       );
-    return detail;
+    return (
+      detail +
+      (final
+        ? ' Replay amounts and simulated requests match the case. Historical refusals are recorded, not confirmed transactions.'
+        : '')
+    );
   });
   await transactions;
   await check('payments', async () => {

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // Independent read-only receipt verifier. Never loads the signers' checkpoint.
 // Online mode reads a fixed Testnet RPC. Offline mode checks captured XDR only.
+import * as sdk from '@stellar/stellar-sdk';
+import { checkReplay } from '../public/live.js';
 import { parseArgs } from 'node:util';
 import { readFileSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -90,6 +92,7 @@ const capture = values.offline
     };
 
 function reviewManifest() {
+  checkReplay(e, sdk);
   assert.equal(e.schema, 1);
   assert.equal(e.network, 'testnet');
   assert.equal(e.rpc, RPC);

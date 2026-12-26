@@ -1,10 +1,10 @@
 # ExitParity · CreativesOnChain
 
-[Live app](https://creativesonchain.github.io/ExitParity/) · [Challenge lab](https://creativesonchain.github.io/ExitParity/#lab) · [Video](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Public source](https://github.com/CreativesOnchain/ExitParity)
+[Live app](https://creativesonchain.github.io/ExitParity/) · [Challenge](https://creativesonchain.github.io/ExitParity/#lab) · [Video](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Public source](https://github.com/CreativesOnchain/ExitParity)
 
 ## One-line pitch
 
-The broker reported zero net trades. ExitParity found the seller still owed 300 THKD in the original broker record and paid him on Stellar Testnet.
+The broker reported zero net units. ExitParity found the seller still owed 300 THKD in the original broker record and paid him on Stellar Testnet.
 
 ## Project description
 
@@ -18,11 +18,11 @@ The demonstration uses synthetic broker records and the historical prices in a [
 
 ## What to try
 
-1. Open the Challenge lab and swap Bo and Chi. The totals stay identical while the contract rejects the wrong recipient.
-2. Restore the original trades and run again. The contract confirms the matching book.
-3. Select Verify on Stellar. Inspect the two payment events, five current balances and contract state directly from the browser.
-4. Use Replay case to trace the blocked payout and subsequent recovery.
-5. Choose New run and run all stages to deploy a fresh contract in your browser. Keep the tab open and verify the new contract after completion.
+1. Open the live app. Select **Swap buyer and seller**. Two read-only simulations compare the approved trades with a changed file. Both total 600 THKD. Soroban accepts the original and rejects the swap.
+2. Select the verification status under Bo’s 300 THKD. Inspect the payment events, balances and contract state. **View breakdown → Replay case** shows why the first attempt to pay Bo failed.
+3. Open **Challenge** and repeat Ada’s payment. The contract refuses a second payout.
+4. Open **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)**. In this separate five-order exercise, a missing pair passes the zero-net check and fails the independent totals. Swapping roles passes those totals and fails the individual order check. These fictional files stay in the browser and are never signed or submitted.
+5. Choose **New run → Run all stages** for a separate Testnet deployment. Keep the tab open. Choose **Open completed run** to check the new receipts.
 
 ## Testnet proof
 

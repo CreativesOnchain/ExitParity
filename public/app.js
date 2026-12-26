@@ -2,11 +2,17 @@ import { icon as I, strands } from './icons.js';
 import { challenge, alter, challenges } from './challenge.js';
 import { verifyLedger } from './live.js';
 
+import { reconcile, reconciliationSamples } from './reconcile.js';
 const $ = (x) => document.querySelector(x);
 const main = $('#main'),
   dialog = $('#drawer'),
   pane = $('#pane');
-const captions = { overview: 'Overview', lab: 'Challenge lab', ledger: 'Transactions' };
+const captions = {
+  overview: 'Settlement',
+  lab: 'Challenge',
+  reconcile: 'Reconcile',
+  ledger: 'Transactions',
+};
 const fmt = (n, digits = 2) =>
   Number(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 const qty = (n) => fmt(n, 0);
@@ -106,7 +112,7 @@ dialog.addEventListener('click', (ev) => {
 function render() {
   active = Object.hasOwn(captions, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
   $('#nav').innerHTML = Object.entries(captions)
-    .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${I(k, 17)}${v}</a>`)
+    .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${v}</a>`)
     .join('');
   $('#run').innerHTML = runState?.busy
     ? '<i class="spin"></i>Running…'
@@ -119,90 +125,214 @@ function render() {
     e !== original
       ? `<div class="session"><span>Your Testnet run · ${esc(short(e.contract))}</span>${btn('switch', 'Return to published case', 'link')}</div>`
       : '';
-  main.innerHTML = banner + { overview, lab, ledger }[active]();
+  main.innerHTML = banner + { overview, lab, ledger, reconcile: reconcileView }[active]();
+  if (active === 'overview') paintCheck();
 }
+
+function readout() {
+  const state = verified?.status;
+  const messages = {
+    verified: 'Verified on Stellar',
+    partial: 'Partial verification',
+    mismatch: 'Evidence mismatch',
+    unavailable: 'Live check unavailable',
+  };
+  return `<button class="status ${state || 'checking'}" data-action="proof">
+     ${!state ? '<i class="spin"></i>' : I(state === 'verified' ? 'shield' : 'alert', 18)}${messages[state] || 'Checking Stellar…'} ${I('chev', 14)}
+    </button>`;
+}
+
 function overview() {
-  const receivers = e.orders.filter((o) => o.side === 'sell'),
-    count = receivers.filter(paid).length;
-  const total = receivers.reduce((x, o) => x + charge(o), 0),
-    sent = receivers.filter(paid).reduce((x, o) => x + charge(o), 0);
-  return (
-    title(
-      'Settlement overview',
-      `<span class="caseID">EP-001</span><span class="divider"></span>Aster Growth Fund <span>·</span> Class A ${btn('about', I('info', 15), 'copy', 'aria-label="About this correction"')}`,
-      btn('step:0', I('play', 16) + 'Replay case') +
-        btn(
-          'download',
-          I('download'),
-          'btn outline export',
-          'aria-label="Export evidence" title="Export evidence"',
-        ) +
-        btn(
-          'verify',
-          I('shield') + (verified?.status === 'verified' ? 'Verified on Stellar' : 'Verify on Stellar'),
-          'btn primary',
-        ),
-    ) +
-    `
- <div class="cards">
-  <section class="hero card">${strands()}<div class="row">
-    <h2>Compensation paid</h2>${label(count === receivers.length ? 'Settled' : 'Open', 'light', count === receivers.length ? 'circle' : 'clock')}</div>
-    <div class="money">${fmt(sent)} <span>THKD</span></div>
-    <div class="totals">
-      <div><small>Investors paid</small><b>${count} <span>of</span> ${receivers.length}</b></div>
-      <div><small>Outstanding</small><b>${fmt(total - sent)} <span>THKD</span></b></div>
-      <div><small>Contract</small>${btn('contract', esc(short(e.contract, 4)) + I('external', 14), 'codebtn')}</div>
+  const broker = e.orders.find((o) => o.route === 'broker' && o.side === 'sell');
+  const buyer = e.orders.find((o) => o.route === 'broker' && o.side === 'buy');
+  const payouts = e.orders.filter(paid);
+  const total = payouts.reduce((sum, o) => sum + charge(o), 0);
+  const delta = e.correctedPrice - e.price;
+  const record = `
+  <section class="stagefront" aria-labelledby="recovery">
+    <div class="etch" aria-hidden="true">${strands()}</div>
+    <div class="spot">
+      <h1 id="recovery">Recovered for ${esc(shownName(broker))}</h1>
+      <div class="figure"><strong>${qty(charge(broker))}</strong><div class="unit">THKD
+      ${btn('refresh', I('reset', 23), 'redo', 'aria-label="Recheck on Stellar" title="Recheck on Stellar"')}</div></div>
+      <div class="proofstate" role="status">${readout()}</div>
+      <h2>The broker reported zero.</h2>
+      <p>Bo sold ${qty(broker.units)} units. Chi bought ${qty(buyer.units)}. When the fund corrected its price, ExitParity used the signed orders to pay Bo.</p>
+      <div class="decision">${btn('swap', I('swap', 20) + 'Swap buyer and seller', 'btn primary swap')}
+      ${btn('more', 'View breakdown ' + I('down', 17), 'btn more')}</div>
     </div>
   </section>
-  <section class="card pricing"><div class="row"><h2>Price correction</h2>${btn('basis', 'View source ' + I('external', 14), 'link')}</div>
-   <div class="prices"><div><small>Original NAV</small><strong>${fmt(e.price)}</strong></div><span class="arrowbox">${I('arrow', 22)}</span>
-    <div><small>Corrected NAV</small><strong>${fmt(e.correctedPrice)} ${label('+' + fmt(e.correctedPrice - e.price), 'mint', 'trend')}</strong></div>
-   </div>
-   <div class="formula">${I('layers', 18)} <span>${qty(receivers[0].units)} units × ${fmt(e.correctedPrice - e.price)}</span> <b>= ${fmt(charge(receivers[0]))} THKD</b> <span>per seller</span></div>
+  <section class="strip" aria-label="Settlement figures">
+    <button data-action="basis"><small>Fund price ${I('info', 15)}</small><b>${fmt(e.price)} ${I('arrow', 24)} ${fmt(e.correctedPrice)}</b><span>+${fmt(delta)} THKD per unit</span></button>
+    <button data-action="investor:${broker.id}"><small>Broker net ${I('info', 15)}</small><b>${qty(buyer.units - broker.units)} <em>units</em></b><span>${qty(broker.units)} sold · ${qty(buyer.units)} bought</span></button>
+    <button data-action="step:8"><small>Total paid ${I('info', 15)}</small><b>${qty(total)} <em>THKD</em></b><span>${payouts.length} sellers · ${qty(e.snapshots.at(-1).owed)} outstanding</span></button>
   </section>
- </div>
- <section class="card group">
-   <div class="sectionHead"><div><h2>Investor settlements <span class="count">${e.orders.length}</span></h2></div>
-   <div class="segments" aria-label="Filter investors">${['all', 'direct', 'broker'].map((k, i) => btn('filter:' + k, ['All', 'Direct', 'Broker'][i], 'seg', `aria-pressed="${filter === k}"`)).join('')}</div></div>
-   ${table(
-     ['Investor', 'Route', 'Order', 'Units', 'Correction', 'Status', ''],
-     e.orders
-       .filter((o) => filter === 'all' || filter === o.route)
-       .map(
-         (
-           o,
-         ) => `<tr tabindex="0" data-action="investor:${o.id}" aria-label="Details for ${esc(shownName(o))}">
-    <td><div class="person">${avatar(o)}<div><b>${esc(shownName(o))}</b><code>${esc(short(o.address))}</code></div></div></td>
-    <td><span class="route">${I(o.route === 'direct' ? 'person' : 'broker', 16)}${o.route === 'direct' ? 'Direct' : 'Broker'}</span></td>
-    <td>${o.side === 'sell' ? 'Sell' : 'Buy'}</td><td>${qty(o.units)}</td>
+  <section id="detail" tabindex="-1">
+   <div class="heading"><div><h2>Settlement breakdown</h2><div class="caption">${esc(e.caseId)} · Aster Growth Fund · Class A ${btn('about', I('info', 16), 'copy', 'aria-label="About this example"')}</div></div>
+   <div class="actions">${btn('step:0', I('play', 16) + 'Replay case') + btn('verify', I('shield') + 'Verify on Stellar') + btn('download', I('download'), 'btn outline export', 'aria-label="Export evidence" title="Export evidence"')}</div></div>
+   <div class="row wrapsmall terms"><p>Each seller receives <b>${qty(broker.units)} × ${fmt(delta)} = ${qty(charge(broker))} THKD</b>. Select a name for the receipt.</p>
+   <div class="segments" role="group" aria-label="Filter investors">${['all', 'direct', 'broker'].map((k, i) => btn('filter:' + k, ['All', 'Direct', 'Broker'][i], 'seg', `aria-pressed="${filter === k}"`)).join('')}</div></div>
+   <div id="investors">${people()}</div>
+   <div class="row summary wrapsmall">${btn('contract', I('lock', 16) + 'Contract ' + esc(short(e.contract)), 'link')}<a href="#ledger" class="link">${e.transactions.length} transactions ${I('arrow', 16)}</a>${btn('checks', e.checks.length + ' simulated rejections ' + I('arrow', 16), 'link')}</div>
+  </section>
+  <section class="context">
+    <h2>Who does the fund owe?</h2>
+    <div><p>A transfer agent sees one broker balance. It can stay flat while customers come and go. ExitParity locks the individual trades before a price correction so the agent can reach sellers who already left.</p>
+    <p>These are fictional investors and test assets. The price change comes from a published fund notice. ${btn('basis', 'See the sources ' + I('external', 14), 'link')}</p>
+    <a class="link" href="#reconcile">Check a sample broker file ${I('arrow', 16)}</a></div>
+  </section>`;
+  return record;
+}
+
+function people() {
+  return table(
+    ['Investor', 'Route', 'Order', 'Units', 'Correction', 'Status', ''],
+    e.orders
+      .filter((o) => filter === 'all' || filter === o.route)
+      .map((o) => {
+        const route = o.route === 'direct' ? 'Direct' : 'Broker',
+          side = o.side === 'sell' ? 'Sell' : 'Buy';
+        return `<tr tabindex="0" data-action="investor:${o.id}" aria-label="Details for ${esc(shownName(o))}">
+    <td><div class="person">${avatar(o)}<div><b>${esc(shownName(o))}</b><code>${esc(short(o.address))}</code><small>${route} · ${side} ${qty(o.units)}</small></div></div></td>
+    <td>${route}</td><td>${side}</td><td>${qty(o.units)}</td>
     <td class="amount">${fmt(charge(o))} <span>THKD</span></td>
-    <td>${o.side !== 'sell' ? label('Ineligible', 'neutral', 'minus') : paid(o) ? label('Paid', 'mint', 'check') : label('Pending', 'gold', 'clock')}</td>
-    <td class="last">${I('chev')}</td></tr>`,
-       )
-       .join(''),
-     'people',
-   )}
-   <div class="callout"><div class="miniIcon">${I('swap', 20)}</div><div><b>Zero net trades, one broker payout</b><p>Bo sold the same number of units Chi bought. The broker reported zero net units, yet Bo was owed ${fmt(charge(e.orders[1]))} THKD.</p></div><a href="#lab" class="link">Challenge the records ${I('arrow', 16)}</a></div>
- </section>
- <div class="cards lower"><section class="card"><div class="row"><h2>Settlement activity</h2><a href="#ledger" class="link">All transactions ${I('arrow', 16)}</a></div>
- ${e.transactions
-   .slice(-4)
-   .reverse()
-   .map(
-     (t) =>
-       `<button class="logRow" data-action="tx:${esc(t.id)}"><span class="miniIcon">${I(t.id.startsWith('pay-') ? 'wallet' : 'receipt')}</span><div><b>${esc(t.title)}</b><small>Ledger ${qty(t.ledger)}</small></div><code>${short(t.hash)}</code>${I('chev', 16)}</button>`,
-   )
-   .join('')}</section>
- <section class="card"><div class="row"><h2>Protection checks</h2>${btn('checks', 'View all ' + I('arrow', 16), 'link')}</div>
- ${e.checks
-   .slice(-4)
-   .reverse()
-   .map(
-     (c) =>
-       `<button class="logRow" data-action="checks"><i class="ok">${I('shield', 19)}</i><div><b>${esc(c.title)}</b><small>${esc(c.kind)} · Ledger ${qty(c.ledger)}</small></div>${label('Blocked', 'mint')}</button>`,
-   )
-   .join('')}</section></div>`
+    <td>${o.side !== 'sell' ? label('Buyer', 'neutral') : paid(o) ? label('Paid', 'mint', 'check') : label('Pending', 'gold', 'clock')}</td>
+    <td class="last">${I('chev', 16)}</td></tr>`;
+      })
+      .join(''),
+    'people',
   );
+}
+
+function comparison() {
+  const rows = alter(e.orders, 'swap', e.accounts.sponsor);
+  const total = (orders) => qty(orders.reduce((s, o) => s + charge(o), 0));
+  const net = (orders) =>
+    qty(
+      orders
+        .filter((o) => o.route === 'broker')
+        .reduce((s, o) => s + (o.side === 'sell' ? -1 : 1) * o.units, 0),
+    );
+  const result = (r) =>
+    !r
+      ? '<i class="spin"></i> Checking…'
+      : `<strong class="${r.expected ? 'ok' : 'amber'}">${r.error ? 'Unavailable' : !r.expected ? 'Unexpected' : r.refused ? 'Rejected' : 'Accepted'}</strong>${r.ledger ? `<small>Ledger ${qty(r.ledger)}</small>` : ''}`;
+  const matched = pair?.every((r) => r.expected);
+  const error = pair?.find((r) => !r.expected);
+  openPane(
+    'compare',
+    'Swap buyer and seller',
+    `<h3 class="bigger">Same total. Different recipient.</h3>
+ <p>Keep every amount the same and switch Bo and Chi. A check of the totals alone would miss the change.</p>
+ ${table(['THKD', 'Original', 'Swapped'], e.orders.map((o, i) => `<tr><td>${esc(shownName(o))}</td><td>${qty(charge(o))}</td><td class="${o.side !== rows[i].side ? 'edit' : ''}">${qty(charge(rows[i]))}</td></tr>`).join('') + `<tr><td>Total due</td><td>${total(e.orders)}</td><td>${total(rows)}</td></tr><tr><td>Broker net</td><td>${net(e.orders)} units</td><td>${net(rows)} units</td></tr><tr><td>Soroban</td><td>${result(pair?.[0])}</td><td>${result(pair?.[1])}</td></tr>`, 'compare')}
+ <div role="status">${pair ? `<div class="result ${matched ? 'good' : 'warn'}"><b>${I(matched ? 'shield' : 'alert')}${matched ? 'Swap blocked · BookMismatch #6' : error?.error ? 'Check incomplete' : 'Unexpected contract response'}</b><p>${matched ? 'The contract accepted the approved trades and rejected the swap. Only Bo can receive this order’s payout.' : esc(error?.detail)}</p></div>` : ''}</div>
+ <p class="tiny">Two live Stellar Testnet simulations. No signatures or transfers. Amounts show who would be owed money under each file.</p>
+ <a href="#lab" class="btn primary wide" data-action="close">Try another change ${I('arrow', 17)}</a>
+ ${pair ? btn('swap', I('reset') + 'Run both again', 'btn outline wide') : ''}`,
+  );
+}
+let pair = null,
+  pairId = 0;
+async function compare() {
+  const version = ++pairId;
+  pair = null;
+  comparison();
+  const result = await Promise.all(
+    ['original', 'swap'].map((k) =>
+      challenge(e, k).catch((err) => ({ error: true, detail: err.message })),
+    ),
+  );
+  if (version === pairId && currentDialog === 'compare') {
+    pair = result;
+    comparison();
+  }
+}
+
+const sampleNames = {
+  clean: 'Matched files',
+  missing: 'Missing pair',
+  swap: 'Swapped roles',
+  duplicate: 'Duplicate ID',
+  malformed: 'Bad quantity',
+};
+let preset = 'missing',
+  files = { ...reconciliationSamples.missing };
+function reconcileView() {
+  return (
+    title(
+      'Reconcile a broker file',
+      'Check individual trades before the transfer agent approves them.',
+      btn('about', I('info') + 'About this case'),
+    ) +
+    `<div class="reconcile"><div class="scenarios" role="group" aria-label="Examples">${Object.entries(
+      sampleNames,
+    )
+      .map(([k, v]) => btn('sample:' + k, v, 'seg', `aria-pressed="${preset === k}"`))
+      .join('')}</div>
+ <p>Try a separate five-order example. Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.</p>
+ <div class="inputs">
+ <section class="files"><h2>Broker orders</h2>
+ <label for="orders">Paste or edit fictional CSV. All three files stay in this tab.</label>
+ <textarea id="orders" spellcheck="false" autocomplete="off" maxlength="10000" rows="8" wrap="off">${esc(files.orders)}</textarea>
+ <details><summary>Independent records</summary>
+ ${['controls', 'approved'].map((k, i) => `<label for="${k}">${i ? 'Transfer agent’s reference orders' : 'Broker’s gross totals'}</label><textarea id="${k}" spellcheck="false" autocomplete="off" maxlength="10000" rows="${i ? 7 : 3}" wrap="off">${esc(files[k])}</textarea>`).join('')}</details>
+ ${btn('sample:' + preset, I('reset', 15) + 'Restore example', 'link')}
+ </section>
+ <section id="report" aria-live="polite">${reconciliationReport()}</section></div>
+ <div class="context"><h2>Before approval</h2><div><p>Match each side to the broker’s separately supplied totals. Then compare each order with the transfer agent’s file. A swap can pass the first check and fail the second.</p><p>This local exercise checks file consistency only. It cannot authenticate the files or detect a trade omitted from all three. No file is signed, uploaded or used to create a Testnet run.</p>
+ <a href="#lab" class="link">Test the signed three-order case ${I('arrow', 16)}</a></div></div></div>`
+  );
+}
+function reconciliationReport() {
+  const {
+    ok,
+    status,
+    controlsMatch,
+    bookMatch,
+    metrics: m,
+    expected: t,
+    issues,
+    differences,
+  } = reconcile(files.orders, files.controls, files.approved);
+  const name = {
+    invalid: 'Fix the file',
+    ready: 'Ready for review',
+    controls_failed: 'Hold for reconciliation',
+    book_mismatch: 'Hold for review',
+  }[status];
+  const lines = [...issues, ...differences];
+  return `<div class="row wrapsmall"><h2>${name}</h2>${label(ok ? 'Matched' : 'Check failed', ok ? 'mint' : 'gold', ok ? 'check' : 'alert')}</div>
+ ${
+   m && t
+     ? table(
+         ['Broker', 'Orders', 'Control'],
+         [
+           ['Net units', 'netUnits'],
+           ['Sold', 'salesUnits'],
+           ['Bought', 'buysUnits'],
+           ['Sell orders', 'salesCount'],
+           ['Buy orders', 'buysCount'],
+         ]
+           .map(
+             ([title, k]) =>
+               `<tr><td>${title}</td><td class="${m[k] === t[k] ? '' : 'edit'}">${qty(m[k])}</td><td>${qty(t[k])}</td></tr>`,
+           )
+           .join(''),
+         'audit',
+       )
+     : ''
+ }
+ ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Individual trades', bookMatch ? 'Match' : 'Mismatch') : ''}
+ ${
+   lines.length
+     ? `<ul>${lines
+         .slice(0, 8)
+         .map((s) => '<li>' + esc(s) + '</li>')
+         .join(
+           '',
+         )}</ul>${lines.length > 8 ? '<p>And ' + (lines.length - 8) + ' more differences.</p>' : ''}`
+     : '<p>Both records agree. Have each party confirm the source before signing.</p>'
+ }`;
 }
 
 function lab() {
@@ -212,7 +342,7 @@ function lab() {
     .reduce((n, o) => n + o.units * (o.side === 'sell' ? -1 : 1), 0);
   return (
     title(
-      'Challenge lab',
+      'Challenge the record',
       'Run a read-only simulation against the deployed Soroban contract.',
       btn('checks', I('receipt') + 'Recorded checks'),
     ) +
@@ -325,7 +455,7 @@ function checks() {
     'checks',
     'Protection checks',
     `<div class="list">${e.checks.map((c) => `<article><div class="row"><small>Ledger ${qty(c.ledger)}</small>${label('Rejected', 'mint', 'check')}</div><h3>${esc(c.title)}</h3><code>${esc(c.error)}</code></article>`).join('')}</div>
- <a href="#lab" data-action="close" class="btn primary wide">Open challenge lab ${I('arrow')}</a>`,
+ <a href="#lab" data-action="close" class="btn primary wide">Open challenges ${I('arrow')}</a>`,
     'These RPC simulations ran at the indicated points in the original Testnet session. No failed transaction was broadcast. The lab runs new checks against the current contract.',
   );
 }
@@ -457,30 +587,50 @@ function verifyPane(result, pending) {
  ${pending ? '' : btn('verify', I('reset') + 'Verify again', 'btn outline wide')}`,
   );
 }
-let sequence = 0;
-async function verify() {
+let sequence = 0,
+  pendingChecks = null;
+function paintCheck() {
+  const slot = $('.proofstate');
+  if (slot) {
+    const focused = slot.contains(document.activeElement);
+    slot.innerHTML = readout();
+    if (focused) slot.querySelector('button').focus({ preventScroll: true });
+    $('.redo').disabled = !!pendingChecks;
+    $('.stagefront').classList.toggle('reading', !!pendingChecks);
+    $('.stagefront').classList.toggle('conflict', verified?.status === 'mismatch');
+  }
+}
+async function verify(show = true) {
+  if (pendingChecks) {
+    if (show) verifyPane({ results: pendingChecks }, true);
+    return;
+  }
   const num = ++sequence,
     record = e,
     rows = [];
-  verifyPane({ results: [] }, true);
+  pendingChecks = rows;
+  verified = null;
+  paintCheck();
+  if (show) verifyPane({ results: [] }, true);
   let result;
   try {
     result = await verifyLedger(record, {
       onResult: (r) => {
-        if (num === sequence && currentDialog === 'verify') {
-          rows.push(r);
-          verifyPane({ results: rows }, true);
-        }
+        if (num !== sequence) return;
+        rows.push(r);
+        if (currentDialog === 'verify') verifyPane({ results: rows }, true);
       },
     });
   } catch {
     result = { status: 'unavailable', results: [], checkedAt: new Date().toISOString() };
   }
   if (num !== sequence || record !== e) return;
+  pendingChecks = null;
   verified = result;
   if (currentDialog === 'verify') verifyPane(result, false);
-  if (active === 'overview') render();
+  paintCheck();
 }
+
 function download() {
   const url = URL.createObjectURL(
     new Blob([JSON.stringify(e, null, 2) + '\n'], { type: 'application/json' }),
@@ -634,6 +784,8 @@ function use(record) {
   if (!record || record.stage !== 'complete') return;
   closePane();
   e = record;
+  sequence++;
+  pendingChecks = null;
   verified = null;
   testResult = null;
   filter = 'all';
@@ -641,6 +793,7 @@ function use(record) {
   selected = 'swap';
   location.hash = 'overview';
   render();
+  verify(false);
   updateSession();
   window.scrollTo(0, 0);
 }
@@ -648,6 +801,9 @@ function use(record) {
 async function go(b) {
   const [cmd, id, flag] = b.dataset.action.split(':');
   switch (cmd) {
+    case 'skip':
+      main.focus();
+      return;
     case 'close':
       return closePane();
     case 'step':
@@ -683,9 +839,32 @@ async function go(b) {
       return download();
     case 'verify':
       return verify();
+    case 'proof':
+      return verified ? verifyPane(verified, false) : verify();
+    case 'refresh':
+      return verify(false);
+    case 'more': {
+      const el = $('#detail');
+      el.focus({ preventScroll: true });
+      el.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+      return;
+    }
+    case 'swap':
+      return compare();
+    case 'sample':
+      preset = id;
+      files = { ...reconciliationSamples[id] };
+      render();
+      document.querySelector('[data-action="sample:' + preset + '"]').focus({ preventScroll: true });
+      return;
     case 'filter':
       filter = id;
-      render();
+      $('#investors').innerHTML = people();
+      document
+        .querySelectorAll('.segments button')
+        .forEach((node) => node.setAttribute('aria-pressed', String(node === b)));
       return;
     case 'checks':
       return checks();
@@ -717,7 +896,13 @@ async function go(b) {
       }
       if (source === e && choice === selected) testResult = result;
       running = false;
-      if (active === 'lab') render();
+      if (active === 'lab') {
+        render();
+        $('.challenge .result')?.scrollIntoView({
+          block: 'nearest',
+          behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+        });
+      }
       return;
     }
     case 'run': {
@@ -739,6 +924,7 @@ async function go(b) {
 }
 document.addEventListener('click', (event) => {
   const b = event.target.closest('[data-action]');
+  if (b?.dataset.action === 'skip') event.preventDefault();
   if (b) go(b);
 });
 document.addEventListener('keydown', (event) => {
@@ -748,6 +934,13 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('input', (event) => {
+  if (['orders', 'controls', 'approved'].includes(event.target.id)) {
+    files[event.target.id] = event.target.value;
+    $('#report').innerHTML = reconciliationReport();
+    document
+      .querySelectorAll('.scenarios button')
+      .forEach((node) => node.setAttribute('aria-pressed', 'false'));
+  }
   if (event.target.id === 'search') {
     term = event.target.value;
     $('#matches').innerHTML = txRows();
@@ -756,6 +949,7 @@ document.addEventListener('input', (event) => {
 window.addEventListener('hashchange', () => {
   closePane();
   render();
+  if (active === 'overview' && !pendingChecks && !verified) verify(false);
   updateSession();
   window.scrollTo(0, 0);
 });
@@ -767,6 +961,7 @@ async function init() {
     if (original.stage !== 'complete' || !original.contract) throw Error('Incomplete case');
     e = original;
     render();
+    if (active === 'overview') verify(false);
     if (['127.0.0.1', 'localhost'].includes(location.hostname)) runState = await loadRun();
     updateSession();
   } catch (error) {
