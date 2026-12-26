@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.wasm binary
+*.woff2 binary
+*.png binary
+*.mp4 binary
+public/vendor/* -text
+

@@ -1,0 +1,387 @@
+{
+  "schema": 1,
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "caseId": "EP/FUND/A-HKD/2016-02-23",
+  "generatedAt": "2026-12-26T00:10:03.382Z",
+  "stage": "complete",
+  "contract": "CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M",
+  "wasmHash": "d73d63c4f2ce314f4b353ea4f64fba0eaa1e4a06767d9e1444f4510f1bbc8111",
+  "accounts": {
+    "issuer": "GCEJQKRE6ERQ5P33YFFLF5SJSKFY5P3TUMZEVCQEHFOSOMDFFIJTPGOJ",
+    "admin": "GDRGJVXSMXL3BGBN6LLS5HBZ7AZ7DIDWZXUHXVI7QE52XINT5G67EK27",
+    "broker": "GDHBUTKAZSJE36RLBS675FME6X2KCREPXSZ55VFUTXK4HH7HA2G7HCGG",
+    "sponsor": "GBY6IFTKSIJJMWXCLUWNWNGYH7JELQH6XUE4VYRZQFS7ERJ2TX5QVPZQ",
+    "ada": "GDY5CWBDRTWDYAE6YZD2ZYUMZTVHI2Y5IT7WBABGPSMNW4QWKQI63HB5",
+    "bo": "GCIHKPKLFV5ROKY2SCVWMZLSFALBJELODAENBRJ53XT2UQAPCHFCQ2AF",
+    "chi": "GB4RUR4UDMFTMM6Q33KSOGNVYCPVQODXRX4G7NNWGXBOVSOI3C3QBIP6"
+  },
+  "assets": {
+    "THKD": {
+      "issuer": "GCEJQKRE6ERQ5P33YFFLF5SJSKFY5P3TUMZEVCQEHFOSOMDFFIJTPGOJ",
+      "contract": "CBFNHHKCCUVHCJN4UFDAMQF62YLCH4KWAWNA4SSTCPCIYQ7RBJCYEBNC"
+    },
+    "FUND": {
+      "issuer": "GCEJQKRE6ERQ5P33YFFLF5SJSKFY5P3TUMZEVCQEHFOSOMDFFIJTPGOJ",
+      "contract": "CDFTU2YLCYCIQHDODEAVIPKYAQJML35KZ222YKHGACRM5K2MWXD7DED4"
+    }
+  },
+  "price": 10.77,
+  "correctedPrice": 10.8,
+  "orders": [
+    {
+      "id": 1,
+      "name": "Ada",
+      "address": "GDY5CWBDRTWDYAE6YZD2ZYUMZTVHI2Y5IT7WBABGPSMNW4QWKQI63HB5",
+      "route": "direct",
+      "side": "sell",
+      "units": 10000
+    },
+    {
+      "id": 2,
+      "name": "Bo",
+      "address": "GCIHKPKLFV5ROKY2SCVWMZLSFALBJELODAENBRJ53XT2UQAPCHFCQ2AF",
+      "route": "broker",
+      "side": "sell",
+      "units": 10000
+    },
+    {
+      "id": 3,
+      "name": "Chi",
+      "address": "GB4RUR4UDMFTMM6Q33KSOGNVYCPVQODXRX4G7NNWGXBOVSOI3C3QBIP6",
+      "route": "broker",
+      "side": "buy",
+      "units": 10000
+    }
+  ],
+  "transactions": [
+    {
+      "id": "accounts",
+      "title": "Create separate Testnet identities",
+      "hash": "ff72b5b6b4c198a0e145d20e747ec2e2cd95fd46aea84f5ee4eb579fd79d650b",
+      "ledger": 6444005,
+      "at": "2026-12-26T00:08:04.000Z"
+    },
+    {
+      "id": "issue",
+      "title": "Issue two share positions and settlement funds",
+      "hash": "e17a2eb5a027e282192635fd8a5d4d153660ba8e0e460aee270d230d6e7e286e",
+      "ledger": 6444016,
+      "at": "2026-12-26T00:08:59.000Z"
+    },
+    {
+      "id": "redeem",
+      "title": "Burn Ada’s 10,000 shares against 107,700 THKD",
+      "hash": "fa30df5e7a4b42bd8139cd8491f3907f41e9d608976d560d856c4fbd81b948d2",
+      "ledger": 6444017,
+      "at": "2026-12-26T00:09:04.000Z"
+    },
+    {
+      "id": "token",
+      "title": "Deploy the THKD Stellar Asset Contract",
+      "hash": "7391fd956501c5a82c2a9e71b0e0eee29edea299050c83383c7494acbea8f804",
+      "ledger": 6444018,
+      "at": "2026-12-26T00:09:09.000Z",
+      "created": "CBFNHHKCCUVHCJN4UFDAMQF62YLCH4KWAWNA4SSTCPCIYQ7RBJCYEBNC"
+    },
+    {
+      "id": "shares",
+      "title": "Deploy the FUND Stellar Asset Contract",
+      "hash": "14b4255a4f851599d1122872040537357161079e1f035405076b30e80875dcdf",
+      "ledger": 6444019,
+      "at": "2026-12-26T00:09:14.000Z",
+      "created": "CDFTU2YLCYCIQHDODEAVIPKYAQJML35KZ222YKHGACRM5K2MWXD7DED4"
+    },
+    {
+      "id": "wasm",
+      "title": "Upload the ExitParity build artifact",
+      "hash": "3a522620b9d8e94c1a7053cf2438319844feb602e74e087f8d8377429b21eef2",
+      "ledger": 6444020,
+      "at": "2026-12-26T00:09:19.000Z"
+    },
+    {
+      "id": "deploy",
+      "title": "Initialize ExitParity for the affected share class",
+      "hash": "0d5ceee8515519ae97f57b30bad45c24fc42b14812d1148b5d8ddee3b142664f",
+      "ledger": 6444021,
+      "at": "2026-12-26T00:09:24.000Z",
+      "created": "CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M"
+    },
+    {
+      "id": "propose",
+      "title": "Broker commits the original gross book",
+      "hash": "750b8061b5de8cb7c7f10391fe10dd1230354289cee3f5d466a3a447b0763d1f",
+      "ledger": 6444022,
+      "at": "2026-12-26T00:09:29.000Z"
+    },
+    {
+      "id": "accept",
+      "title": "Transfer agent approves the identical book",
+      "hash": "e536fe456b63f003de6acc1d76bab6b480c693303aaff6cdfe043c18a5cf93f5",
+      "ledger": 6444023,
+      "at": "2026-12-26T00:09:34.000Z"
+    },
+    {
+      "id": "correct",
+      "title": "Correct the approved price from 10.77 to 10.80",
+      "hash": "bb0c2f74abb7b061c874d00215572b3925db3752f7f53dae469df6b1fcc177cc",
+      "ledger": 6444024,
+      "at": "2026-12-26T00:09:39.000Z"
+    },
+    {
+      "id": "fund",
+      "title": "Lock 600 THKD for both sellers",
+      "hash": "8f1bcf13c23f8339bd59031aa26df927a4436f9449236b5d60865786e43866b7",
+      "ledger": 6444025,
+      "at": "2026-12-26T00:09:44.000Z"
+    },
+    {
+      "id": "pay-ada",
+      "title": "Deliver Ada’s 300 THKD correction",
+      "hash": "d6238489bf99a5e15f562618d37d1079c0797486f169487f4bdb9494335c0712",
+      "ledger": 6444026,
+      "at": "2026-12-26T00:09:49.000Z"
+    },
+    {
+      "id": "restore",
+      "title": "Bo authorizes his THKD trustline",
+      "hash": "2909afc0c7900185d04523a084f0ec22415b263dc25354906971359b290a3008",
+      "ledger": 6444027,
+      "at": "2026-12-26T00:09:54.000Z"
+    },
+    {
+      "id": "pay-bo",
+      "title": "Deliver Bo’s 300 THKD correction",
+      "hash": "626969b658a05d7fb509eb815aa44b4bd553ce74c7610160cc1c5d5dcf90a31e",
+      "ledger": 6444028,
+      "at": "2026-12-26T00:09:59.000Z"
+    }
+  ],
+  "checks": [
+    {
+      "id": "wrong-signer",
+      "title": "Substitute the transfer agent for the broker",
+      "kind": "simulation",
+      "ledger": 6444021,
+      "error": "Error(Auth, InvalidAction)",
+      "detail": "HostError: Error(Auth, InvalidAction)",
+      "mode": "enforce",
+      "transaction": "AAAAAgAAAADiZNbyZdewmC3y1y6cOfgz8aB2zeh71R+BO6uhs+m98gAAJxAAYlPlAAAAAQAAAAEAAAAAAAAAAAAAAABrLwZqAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAHcHJvcG9zZQAAAAACAAAACgAAAAAAAAAAAAAAAAZrXyAAAAAQAAAAAQAAAAMAAAARAAAAAQAAAAUAAAAPAAAACGJyb2tlcmVkAAAAAAAAAAAAAAAPAAAAAmlkAAAAAAADAAAAAQAAAA8AAAAJcmVjaXBpZW50AAAAAAAAEgAAAAAAAAAA8dFYI4zsPACexkes4ozM6nRrHUT/YIAmfJjbchZUEe0AAAAPAAAABHNlbGwAAAAAAAAAAQAAAA8AAAAFdW5pdHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAnEAAAABEAAAABAAAABQAAAA8AAAAIYnJva2VyZWQAAAAAAAAAAQAAAA8AAAACaWQAAAAAAAMAAAACAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAACQdT1LLXsXKxqQq2ZlcigWFJFuGAjQxT3d56pADxHKKAAAAA8AAAAEc2VsbAAAAAAAAAABAAAADwAAAAV1bml0cwAAAAAAAAoAAAAAAAAAAAAAAAAAACcQAAAAEQAAAAEAAAAFAAAADwAAAAhicm9rZXJlZAAAAAAAAAABAAAADwAAAAJpZAAAAAAAAwAAAAMAAAAPAAAACXJlY2lwaWVudAAAAAAAABIAAAAAAAAAAHkaR5QbCzYz0N7VJxm1wJ9YOHeN+G+1tjXC6snI2LcAAAAADwAAAARzZWxsAAAAAAAAAAAAAAAPAAAABXVuaXRzAAAAAAAACgAAAAAAAAAAAAAAAAAAJxAAAAABAAAAAAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAHcHJvcG9zZQAAAAACAAAACgAAAAAAAAAAAAAAAAZrXyAAAAAQAAAAAQAAAAMAAAARAAAAAQAAAAUAAAAPAAAACGJyb2tlcmVkAAAAAAAAAAAAAAAPAAAAAmlkAAAAAAADAAAAAQAAAA8AAAAJcmVjaXBpZW50AAAAAAAAEgAAAAAAAAAA8dFYI4zsPACexkes4ozM6nRrHUT/YIAmfJjbchZUEe0AAAAPAAAABHNlbGwAAAAAAAAAAQAAAA8AAAAFdW5pdHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAnEAAAABEAAAABAAAABQAAAA8AAAAIYnJva2VyZWQAAAAAAAAAAQAAAA8AAAACaWQAAAAAAAMAAAACAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAACQdT1LLXsXKxqQq2ZlcigWFJFuGAjQxT3d56pADxHKKAAAAA8AAAAEc2VsbAAAAAAAAAABAAAADwAAAAV1bml0cwAAAAAAAAoAAAAAAAAAAAAAAAAAACcQAAAAEQAAAAEAAAAFAAAADwAAAAhicm9rZXJlZAAAAAAAAAABAAAADwAAAAJpZAAAAAAAAwAAAAMAAAAPAAAACXJlY2lwaWVudAAAAAAAABIAAAAAAAAAAHkaR5QbCzYz0N7VJxm1wJ9YOHeN+G+1tjXC6snI2LcAAAAADwAAAARzZWxsAAAAAAAAAAAAAAAPAAAABXVuaXRzAAAAAAAACgAAAAAAAAAAAAAAAAAAJxAAAAAAAAAAAAAAAAA=",
+      "at": "2026-12-26T00:09:27.052Z"
+    },
+    {
+      "id": "swap",
+      "title": "Swap the broker buyer and seller without changing totals",
+      "kind": "simulation",
+      "ledger": 6444022,
+      "error": "Error(Contract, #6)",
+      "detail": "HostError: Error(Contract, #6)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAADiZNbyZdewmC3y1y6cOfgz8aB2zeh71R+BO6uhs+m98gAAJxAAYlPlAAAAAQAAAAEAAAAAAAAAAAAAAABrLwZwAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAGdmVyaWZ5AAAAAAACAAAACgAAAAAAAAAAAAAAAAZrXyAAAAAQAAAAAQAAAAMAAAARAAAAAQAAAAUAAAAPAAAACGJyb2tlcmVkAAAAAAAAAAAAAAAPAAAAAmlkAAAAAAADAAAAAQAAAA8AAAAJcmVjaXBpZW50AAAAAAAAEgAAAAAAAAAA8dFYI4zsPACexkes4ozM6nRrHUT/YIAmfJjbchZUEe0AAAAPAAAABHNlbGwAAAAAAAAAAQAAAA8AAAAFdW5pdHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAnEAAAABEAAAABAAAABQAAAA8AAAAIYnJva2VyZWQAAAAAAAAAAQAAAA8AAAACaWQAAAAAAAMAAAACAAAADwAAAAlyZWNpcGllbnQAAAAAAAASAAAAAAAAAACQdT1LLXsXKxqQq2ZlcigWFJFuGAjQxT3d56pADxHKKAAAAA8AAAAEc2VsbAAAAAAAAAAAAAAADwAAAAV1bml0cwAAAAAAAAoAAAAAAAAAAAAAAAAAACcQAAAAEQAAAAEAAAAFAAAADwAAAAhicm9rZXJlZAAAAAAAAAABAAAADwAAAAJpZAAAAAAAAwAAAAMAAAAPAAAACXJlY2lwaWVudAAAAAAAABIAAAAAAAAAAHkaR5QbCzYz0N7VJxm1wJ9YOHeN+G+1tjXC6snI2LcAAAAADwAAAARzZWxsAAAAAAAAAAEAAAAPAAAABXVuaXRzAAAAAAAACgAAAAAAAAAAAAAAAAAAJxAAAAAAAAAAAAAAAAA=",
+      "at": "2026-12-26T00:09:32.321Z"
+    },
+    {
+      "id": "omission",
+      "title": "Omit both offsetting broker orders",
+      "kind": "simulation",
+      "ledger": 6444022,
+      "error": "Error(Contract, #6)",
+      "detail": "HostError: Error(Contract, #6)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAADiZNbyZdewmC3y1y6cOfgz8aB2zeh71R+BO6uhs+m98gAAJxAAYlPlAAAAAQAAAAEAAAAAAAAAAAAAAABrLwZwAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAGdmVyaWZ5AAAAAAACAAAACgAAAAAAAAAAAAAAAAZrXyAAAAAQAAAAAQAAAAEAAAARAAAAAQAAAAUAAAAPAAAACGJyb2tlcmVkAAAAAAAAAAAAAAAPAAAAAmlkAAAAAAADAAAAAQAAAA8AAAAJcmVjaXBpZW50AAAAAAAAEgAAAAAAAAAA8dFYI4zsPACexkes4ozM6nRrHUT/YIAmfJjbchZUEe0AAAAPAAAABHNlbGwAAAAAAAAAAQAAAA8AAAAFdW5pdHMAAAAAAAAKAAAAAAAAAAAAAAAAAAAnEAAAAAAAAAAAAAAAAA==",
+      "at": "2026-12-26T00:09:32.458Z"
+    },
+    {
+      "id": "wrong-price",
+      "title": "Try a downward correction on the upward-only path",
+      "kind": "simulation",
+      "ledger": 6444023,
+      "error": "Error(Contract, #7)",
+      "detail": "HostError: Error(Contract, #7)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAADiZNbyZdewmC3y1y6cOfgz8aB2zeh71R+BO6uhs+m98gAAJxAAYlPlAAAAAgAAAAEAAAAAAAAAAAAAAABrLwZ2AAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAHY29ycmVjdAAAAAABAAAACgAAAAAAAAAAAAAAAAZp2IAAAAAAAAAAAAAAAAA=",
+      "at": "2026-12-26T00:09:38.185Z"
+    },
+    {
+      "id": "underfund",
+      "title": "Offer 599 THKD against 600 THKD due",
+      "kind": "simulation",
+      "ledger": 6444024,
+      "error": "Error(Contract, #8)",
+      "detail": "HostError: Error(Contract, #8)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAABx5BZqkhKWWuJdLNs02D/SRcD+vQnK4jmBZfJFOp37CgAAJxAAYlPkAAAACAAAAAEAAAAAAAAAAAAAAABrLwZ5AAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAAEZnVuZAAAAAIAAAASAAAAAAAAAABx5BZqkhKWWuJdLNs02D/SRcD+vQnK4jmBZfJFOp37CgAAAAoAAAAAAAAAAAAAAAFlCCWAAAAAAAAAAAAAAAAA",
+      "at": "2026-12-26T00:09:41.581Z"
+    },
+    {
+      "id": "buyer",
+      "title": "Request a seller payment for buyer Chi",
+      "kind": "simulation",
+      "ledger": 6444025,
+      "error": "Error(Contract, #10)",
+      "detail": "HostError: Error(Contract, #10)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAABx5BZqkhKWWuJdLNs02D/SRcD+vQnK4jmBZfJFOp37CgAAJxAAYlPkAAAACQAAAAEAAAAAAAAAAAAAAABrLwZ/AAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAADcGF5AAAAAAEAAAADAAAAAwAAAAAAAAAAAAAAAA==",
+      "at": "2026-12-26T00:09:47.228Z"
+    },
+    {
+      "id": "blocked",
+      "title": "Try paying Bo before a THKD trustline exists",
+      "kind": "simulation",
+      "ledger": 6444026,
+      "error": "Error(Contract, #13)",
+      "detail": "HostError: Error(Contract, #13)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAABx5BZqkhKWWuJdLNs02D/SRcD+vQnK4jmBZfJFOp37CgAAJxAAYlPkAAAACgAAAAEAAAAAAAAAAAAAAABrLwaFAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAADcGF5AAAAAAEAAAADAAAAAgAAAAAAAAAAAAAAAA==",
+      "at": "2026-12-26T00:09:53.212Z"
+    },
+    {
+      "id": "duplicate",
+      "title": "Submit Bo’s order once more from a different source",
+      "kind": "simulation",
+      "ledger": 6444028,
+      "error": "Error(Contract, #11)",
+      "detail": "HostError: Error(Contract, #11)",
+      "mode": "record",
+      "transaction": "AAAAAgAAAADiZNbyZdewmC3y1y6cOfgz8aB2zeh71R+BO6uhs+m98gAAJxAAYlPlAAAAAwAAAAEAAAAAAAAAAAAAAABrLwaOAAAAAAAAAAEAAAAAAAAAGAAAAAAAAAABivIX4ITGnTppQUHubOMn9137wcj/yojAcTN0x4d5Kn8AAAADcGF5AAAAAAEAAAADAAAAAgAAAAAAAAAAAAAAAA==",
+      "at": "2026-12-26T00:10:02.641Z"
+    }
+  ],
+  "snapshots": [
+    {
+      "stage": "issue",
+      "adaTHKD": 0,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 108300,
+      "adaFUND": 10000,
+      "brokerFUND": 10000,
+      "ledger": 6444016,
+      "boTrustline": false,
+      "reserve": 0,
+      "paid": 0,
+      "owed": 0,
+      "contractStage": null
+    },
+    {
+      "stage": "setup",
+      "adaTHKD": 107700,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 600,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444021,
+      "boTrustline": false,
+      "reserve": 0,
+      "paid": 0,
+      "owed": 0,
+      "contractStage": 0
+    },
+    {
+      "stage": "close",
+      "adaTHKD": 107700,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 600,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444023,
+      "boTrustline": false,
+      "reserve": 0,
+      "paid": 0,
+      "owed": 0,
+      "contractStage": 2
+    },
+    {
+      "stage": "correct",
+      "adaTHKD": 107700,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 600,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444024,
+      "boTrustline": false,
+      "reserve": 0,
+      "paid": 0,
+      "owed": 600,
+      "contractStage": 3
+    },
+    {
+      "stage": "fund",
+      "adaTHKD": 107700,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 0,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444025,
+      "boTrustline": false,
+      "reserve": 600,
+      "paid": 0,
+      "owed": 600,
+      "contractStage": 4
+    },
+    {
+      "stage": "ada",
+      "adaTHKD": 108000,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 0,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444026,
+      "boTrustline": false,
+      "reserve": 300,
+      "paid": 300,
+      "owed": 300,
+      "contractStage": 4
+    },
+    {
+      "stage": "block",
+      "adaTHKD": 108000,
+      "boTHKD": 0,
+      "chiTHKD": 0,
+      "sponsorTHKD": 0,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444026,
+      "boTrustline": false,
+      "reserve": 300,
+      "paid": 300,
+      "owed": 300,
+      "contractStage": 4
+    },
+    {
+      "stage": "retry",
+      "adaTHKD": 108000,
+      "boTHKD": 300,
+      "chiTHKD": 0,
+      "sponsorTHKD": 0,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444028,
+      "boTrustline": true,
+      "reserve": 0,
+      "paid": 600,
+      "owed": 0,
+      "contractStage": 5
+    },
+    {
+      "stage": "complete",
+      "adaTHKD": 108000,
+      "boTHKD": 300,
+      "chiTHKD": 0,
+      "sponsorTHKD": 0,
+      "adaFUND": 0,
+      "brokerFUND": 10000,
+      "ledger": 6444028,
+      "boTrustline": true,
+      "reserve": 0,
+      "paid": 600,
+      "owed": 0,
+      "contractStage": 5
+    }
+  ]
+}

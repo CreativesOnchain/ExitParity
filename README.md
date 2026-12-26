@@ -1,0 +1,128 @@
+# ExitParity
+
+**The broker reported zero net shares. One of its customers was still owed 300 THKD.**
+
+CreativesOnChain · Stellar Hacks Full Orbit · Stellar Testnet
+
+ExitParity settles a fund pricing correction for investors who have already sold all their units. A broker locks the original individual trades in a Soroban contract. A transfer agent approves exactly those rows. A later correction can pay only the original sellers, even if a broker’s sale and purchase canceled out in the fund’s records.
+
+[Deployed contract](https://stellar.expert/explorer/testnet/contract/CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M) · [Ada’s payment](https://stellar.expert/explorer/testnet/tx/d6238489bf99a5e15f562618d37d1079c0797486f169487f4bdb9494335c0712) · [Bo’s payment](https://stellar.expert/explorer/testnet/tx/626969b658a05d7fb509eb815aa44b4bd553ce74c7610160cc1c5d5dcf90a31e) · [Evidence JSON](public/evidence.json) · [Contract design](docs/contract.md)
+
+## See it in 90 seconds
+
+Use Node 24. The review interface, SDK and fonts are included. Start the local viewer from the repository root without installing packages.
+
+```sh
+node server.mjs --read-only
+```
+
+Open [http://127.0.0.1:4786](http://127.0.0.1:4786). A different port can be set with the `PORT` environment variable. The portable HTML distribution also opens directly in a modern browser. Use an internet connection for live reads. No extension, personal wallet or account import is required.
+
+1. **Replay case.** Step through the recorded balances. Ada redeemed directly. Bo sold 10,000 units through a broker while Chi bought 10,000. The broker retained 10,000 FUND throughout.
+2. **Challenge lab.** Choose **Swap buyer and seller**, then **Run on Testnet**. The quantities and total due still agree. Soroban returns `BookMismatch #6` because the original seller changed. Try **Restore original trades** as a positive control, then **Repeat Ada’s payment** to see `AlreadyPaid #11`.
+3. **Overview → Verify on Stellar.** The browser queries Testnet independently. Expand an investor or a transaction to inspect its address and explorer receipt. **Export evidence** downloads the selected public case.
+4. **Transactions → Inspect checks.** Review eight expected rejections at their original ledger states. These were live RPC simulations. The successful transfers have separate confirmed transaction hashes.
+
+The public case was recorded on December 26, 2026 UTC. Its IDs are on Stellar Testnet only. A Testnet reset can remove state. RPC retains a limited transaction window. The browser also checks Horizon for missing transaction history. A partial or unavailable result is distinct from a verified run.
+
+## The case
+
+The [Value Partners notice, appendix p. 4](https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=4) supplies the historical February 23, 2016 price pair for a hedged class. Everything about the customer orders, Aster Growth Fund and intermediary in our demonstration is fictional. FUND and THKD are issued Testnet assets with no monetary value.
+
+| Investor | Original instruction | Visible to the fund | Actual correction |
+| --- | --- | --- | ---: |
+| Ada Cole | Direct full exit of 10,000 | 10,000 units returned to issuer | 300 THKD |
+| Bo Chen | Broker full exit of 10,000 | Offsets Chi’s buy | 300 THKD |
+| Chi Lau | Broker purchase of 10,000 | Broker net change is zero | 0 THKD |
+
+Each seller initially receives 10,000 × 10.77 = 107,700 in the scenario. The administrator approves 10.80. A separate sponsor locks exactly 600. The two corrections are both 10,000 × 0.03 = 300. The contract uses integer units and seven-decimal fixed-point prices. It takes a price for the correction and an order ID for each payment. It accepts no new destination on a payment call.
+
+Ada’s original redemption and cash transfer are atomic operations in one Stellar transaction. Bo’s original proceeds are on the synthetic broker subledger. His first onchain THKD is the 300 correction. All three individual trades are signed into the contract as one proposed record. Every signer has a distinct key. The demo controls all of them to make a repeatable test possible.
+
+| Checkpoint | Paid | Owed | Escrow balance | What was tested |
+| --- | ---: | ---: | ---: | --- |
+| Correction approved | 0 | 600 | 0 | Reject 599 of funding |
+| Funded | 0 | 600 | 600 | Reject payment to Chi |
+| Ada paid | 300 | 300 | 300 | Independent settlement |
+| Bo lacks trustline | 300 | 300 | 300 | Failed simulation leaves his claim open |
+| Bo restores trustline and receives payment | 600 | 0 | 0 | Duplicate refused |
+
+## Run a new case
+
+Stop the read-only viewer first, or choose another port. The full runner needs Node 24 and pnpm 11.25.0. The bundled [Wasm](artifacts/exit_parity.wasm) enables redeployment without a Rust build. This fixed example uses one Friendbot-funded disposable sponsor and six additional generated accounts.
+
+```sh
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm start
+```
+
+Choose **New run** and either advance stage by stage or run the whole case. Expect around two minutes depending on RPC, Friendbot and ledger timing. After completion choose **Open completed run**, then verify that deployment. **Return to published case** restores the original view. The server accepts only loopback connections. Keep it private. A deployment and public Testnet transactions occur when running the interactive workflow.
+
+For unattended reproduction or an independent audit, run these from the repository root.
+
+```sh
+node scripts/testnet.mjs
+node scripts/verify.mjs .testnet/evidence.json
+node scripts/verify.mjs
+node scripts/verify.mjs --offline public/testnet-receipts.json
+```
+
+The first command creates or resumes a local case. The second checks that new run. The third checks the bundled case online. The fourth checks consistency of captured transaction envelopes, operations and events without claiming current ledger inclusion. [Captured receipts](public/testnet-receipts.json) are public test data. To save another capture use `node scripts/verify.mjs .testnet/evidence.json --save .testnet/receipts.json`.
+
+- Select `--stage setup|close|correct|fund|ada|block|retry|complete` on the runner to stop at a checkpoint. Reuse the same `--state` and `--out` paths to continue. Use `--fresh` for a new identity set.
+- The CLI checkpoints under `.testnet/`. Local web sessions live in `.local/sessions/`. Both are excluded from version control. Never publish those directories or use real keys. Resume a web session after server restart with `node scripts/testnet.mjs --state .local/sessions/ID.private.json --out .local/sessions/ID.public.json` using the matching session ID from the filenames.
+- If Friendbot limits requests, wait and resume. For a pending broadcast the runner checks its exact hash before repeating the same envelope. A transaction with an unknown outcome should be investigated before starting another case.
+- The runner prefers a locally compiled release Wasm if present. For a custom build, pass the same `--wasm path` to the verifier. To pin the bundled build explicitly add `--wasm artifacts/exit_parity.wasm` to the runner.
+
+## Build and test
+
+Rust 1.89.0, Soroban SDK 25.3.0 and the committed Cargo lockfile were used for the published build. No Stellar CLI is needed. The official JS SDK handles deployment and XDR.
+
+```sh
+rustup target add wasm32v1-none
+cargo test --workspace --locked
+cargo build --target wasm32v1-none --release --locked
+node --test tests-js/*.test.mjs
+node scripts/standalone.mjs ExitParity.html
+```
+
+The last command builds the portable, offline-readable review page. Serve `public/` directly for a static version with live read-only challenges. Only the loopback runner can create fresh sessions. Regenerate the bundled SDK, font files and license notices with `node scripts/vendor.mjs` after changing dependency versions.
+
+| Component | Location |
+| --- | --- |
+| Soroban state machine and 10 Rust tests | [Contract](contracts/exit-parity/src/lib.rs) · [Tests](contracts/exit-parity/src/test.rs) |
+| Signing, deploy and replay | [Runner](scripts/testnet.mjs) · [Stellar helpers](scripts/stellar.mjs) |
+| Independent transaction and current state checks | [CLI verifier](scripts/verify.mjs) · [Browser verifier](public/live.js) |
+| Interactive challenges and local server | [Challenges](public/challenge.js) · [Server](server.mjs) |
+| Automated checks | [JS tests](tests-js) · [CI workflow](.github/workflows/test.yml) |
+
+Deployed contract ID
+
+```text
+CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M
+```
+
+Bundled WebAssembly SHA-256
+
+```text
+d73d63c4f2ce314f4b353ea4f64fba0eaa1e4a06767d9e1444f4510f1bbc8111
+```
+
+## Why this workflow matters
+
+The [SEC Calvert order, paragraphs 17–21](https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5) describes how intermediary netting and missing underlying trades can distort investor compensation. Its overvaluation was the opposite price direction. [CSSF Circular 24/856, paragraphs 120–122](https://www.cssf.lu/wp-content/uploads/cssf24_856.pdf#page=38) addresses compensation through intermediaries and [paragraphs 131–132](https://www.cssf.lu/wp-content/uploads/cssf24_856.pdf#page=40) address former investors. [Spiko’s omnibus account documentation](https://docs.spiko.io/embedded/distribute_with_your_license/with_omnibus_account/omnibus_account/) describes how a distributor maintains end-customer mapping. These are context and precedents. None of these organizations endorses ExitParity.
+
+Ordinary record exchanges can already reveal gross activity. [NAV Desk](https://github.com/brilliantnodes/nav-desk#version-2-nav-error-claims) also describes retroactive corrections for filled orders. ExitParity focuses on a seller with no separate order on the fund’s register. The earlier broker record, counterapproval and funded payments are enforced by the same contract. Each party can inspect exactly how that reserve was spent.
+
+## Trust and scope
+
+- The administrator supplies the corrected price and preapproved recipients. Neither the chain nor the UI discovers a trade hidden before the first signed proposal. A zero net report alone is insufficient. The contract rejects a book lacking either broker side. It cannot prove that every customer was included.
+- The single-case contract enforces one upward adjustment and one payment per eligible seller within that instance. A separate instance could duplicate a case. A production registrar would have to designate a canonical instance for each fund, share class and date.
+- This exercise assumes one order per recipient, whole shares, a zero-net broker, a single affected day, no fees or offsets, and individual payout wallets. No live broker feed, price oracle or legal eligibility engine is connected. Purchaser effects and fund-side compensation need separate review.
+- The test record is public. Never load real customer trades. The design has no production privacy controls, sanctions adjudication, wallet recovery, appeal process or regulatory approval. A lost destination can leave money locked. Monitor storage lifetime and plan for archival recovery before extended use. This is unaudited Testnet software.
+- No Mainnet assets are used. No real-world payout is represented. The eight rejection cases are simulated at specific ledger states. In particular the temporary trustline failure was simulated before the real retry. Native tests independently exercise rollback.
+
+## Credits
+
+Created for CreativesOnChain using the Stellar Rust and JavaScript SDKs. The distribution includes the open-source SDK browser build and locally packaged Inter and Manrope variable fonts. Their notices are retained in [public/vendor](public/vendor). Code and test artifacts use the [MIT license](LICENSE) except for separately licensed dependencies. Historical price facts and linked source materials belong to their respective publishers.
+

@@ -1,0 +1,719 @@
+import { icon as I, strands } from './icons.js';
+import { challenge, alter, challenges } from './challenge.js';
+import { verifyLedger } from './live.js';
+
+const $ = (x) => document.querySelector(x);
+const main = $('#main'),
+  dialog = $('#drawer'),
+  pane = $('#pane');
+const captions = { overview: 'Overview', lab: 'Challenge lab', ledger: 'Transactions' };
+const fmt = (n, digits = 2) =>
+  Number(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const qty = (n) => fmt(n, 0);
+const esc = (x) =>
+  String(x ?? '').replace(
+    /[&<>"']/g,
+    (s) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[s],
+  );
+const short = (s, n = 5) => (s ? s.slice(0, n) + '…' + s.slice(-n) : '—');
+const when = (x) =>
+  new Date(x).toLocaleString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    timeZone: 'UTC',
+  }) + ' UTC';
+const explorer = (kind, value) =>
+  'https://stellar.expert/explorer/testnet/' + kind + '/' + encodeURIComponent(value);
+const link = (url, t, cls = 'link') =>
+  `<a class="${cls}" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${t} ${I('external', 14)}</a>`;
+const btn = (cmd, t, cls = 'btn outline', rest = '') =>
+  `<button class="${cls}" data-action="${cmd}" ${rest}>${t}</button>`;
+const copy = (s, t = 'Copy') =>
+  btn('copy', I('copy', 15), 'copy', `data-value="${esc(s)}" aria-label="${esc(t)}" title="${esc(t)}"`);
+const label = (text, type = '', icon = '') =>
+  `<span class="badge ${type}">${icon ? I(icon, 14) : ''}${esc(text)}</span>`;
+const title = (text, sub, actions = '') =>
+  `<div class="heading"><div><h1>${text}</h1><div class="caption">${sub}</div></div><div class="actions">${actions}</div></div>`;
+const codeBlock = (label, s, kind) =>
+  `<div class="address"><small>${label}</small><div><code>${esc(s)}</code>${copy(s, 'Copy ' + label)}</div>${kind ? link(explorer(kind, s), 'View in Stellar Expert') : ''}</div>`;
+const fact = (k, v) => `<div class="fact"><span>${k}</span><strong>${v}</strong></div>`;
+let e,
+  original,
+  runState,
+  active = 'overview',
+  filter = 'all',
+  term = '',
+  selected = 'swap',
+  running = false,
+  verified = null;
+let timer,
+  runTimer,
+  currentDialog = '',
+  testResult = null,
+  missedPolls = 0;
+const tx = (id) => e.transactions.find((t) => t.id === id);
+const charge = (o) =>
+  o.side === 'sell' ? (Math.round((e.correctedPrice - e.price) * 1e7) * o.units) / 1e7 : 0;
+const paid = (o) => o.side === 'sell' && !!tx(o.route === 'direct' ? 'pay-ada' : 'pay-bo');
+const shownName = (o) => ({ Ada: 'Ada Cole', Bo: 'Bo Chen', Chi: 'Chi Lau' })[o.name] || o.name;
+const avatar = (o) =>
+  `<span class="avatar a${o.id}">${esc(
+    shownName(o)
+      .split(' ')
+      .map((x) => x[0])
+      .join(''),
+  )}</span>`;
+const table = (columns, rows, cls = '') =>
+  `<div class="tablewrap"><table class="${cls}"><thead><tr>${columns.map((s) => `<th scope="col">${s}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+const runSteps = [
+  ['setup', 'Deploy and issue assets'],
+  ['close', 'Lock the trade record'],
+  ['correct', 'Approve the correction'],
+  ['fund', 'Fund the reserve'],
+  ['ada', 'Pay Ada'],
+  ['block', 'Test the blocked wallet'],
+  ['retry', 'Restore Bo’s trustline and pay'],
+  ['complete', 'Test duplicate and reconcile'],
+];
+function toast(msg) {
+  $('#toast').textContent = msg;
+  $('#toast').className = 'show';
+  clearTimeout(timer);
+  timer = setTimeout(() => ($('#toast').className = ''), 2800);
+}
+function openPane(k, heading, html, sub = '') {
+  const same = currentDialog === k;
+  currentDialog = k;
+  pane.innerHTML = `<div class="dialogHead"><h2 id="dialogTitle">${heading}</h2>${btn('close', I('close', 21), 'sq', 'aria-label="Close panel"')}</div><div class="body">${sub ? `<p class="muted">${sub}</p>` : ''}${html}</div>`;
+  if (!dialog.open) dialog.showModal();
+  if (!same) dialog.scrollTop = 0;
+}
+function closePane() {
+  dialog.close();
+  currentDialog = '';
+}
+dialog.addEventListener('close', () => {
+  currentDialog = '';
+});
+dialog.addEventListener('click', (ev) => {
+  if (ev.target === dialog && ev.clientX < dialog.getBoundingClientRect().left) closePane();
+});
+
+function render() {
+  active = Object.hasOwn(captions, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  $('#nav').innerHTML = Object.entries(captions)
+    .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${I(k, 17)}${v}</a>`)
+    .join('');
+  $('#run').innerHTML = runState?.busy
+    ? '<i class="spin"></i>Running…'
+    : runState?.evidence
+      ? I('layers', 16) + 'My run'
+      : I('plus', 17) + 'New run';
+  document.title = 'ExitParity · ' + captions[active];
+  if (!e) return;
+  const banner =
+    e !== original
+      ? `<div class="session"><span>Your Testnet run · ${esc(short(e.contract))}</span>${btn('switch', 'Return to published case', 'link')}</div>`
+      : '';
+  main.innerHTML = banner + { overview, lab, ledger }[active]();
+}
+function overview() {
+  const receivers = e.orders.filter((o) => o.side === 'sell'),
+    count = receivers.filter(paid).length;
+  const total = receivers.reduce((x, o) => x + charge(o), 0),
+    sent = receivers.filter(paid).reduce((x, o) => x + charge(o), 0);
+  return (
+    title(
+      'Settlement overview',
+      `<span class="caseID">EP-001</span><span class="divider"></span>Aster Growth Fund <span>·</span> Class A ${btn('about', I('info', 15), 'copy', 'aria-label="About this correction"')}`,
+      btn('step:0', I('play', 16) + 'Replay case') +
+        btn(
+          'download',
+          I('download'),
+          'btn outline export',
+          'aria-label="Export evidence" title="Export evidence"',
+        ) +
+        btn(
+          'verify',
+          I('shield') + (verified?.status === 'verified' ? 'Verified on Stellar' : 'Verify on Stellar'),
+          'btn primary',
+        ),
+    ) +
+    `
+ <div class="cards">
+  <section class="hero card">${strands()}<div class="row">
+    <h2>Compensation paid</h2>${label(count === receivers.length ? 'Settled' : 'Open', 'light', count === receivers.length ? 'circle' : 'clock')}</div>
+    <div class="money">${fmt(sent)} <span>THKD</span></div>
+    <div class="totals">
+      <div><small>Investors paid</small><b>${count} <span>of</span> ${receivers.length}</b></div>
+      <div><small>Outstanding</small><b>${fmt(total - sent)} <span>THKD</span></b></div>
+      <div><small>Contract</small>${btn('contract', esc(short(e.contract, 4)) + I('external', 14), 'codebtn')}</div>
+    </div>
+  </section>
+  <section class="card pricing"><div class="row"><h2>Price correction</h2>${btn('basis', 'View source ' + I('external', 14), 'link')}</div>
+   <div class="prices"><div><small>Original NAV</small><strong>${fmt(e.price)}</strong></div><span class="arrowbox">${I('arrow', 22)}</span>
+    <div><small>Corrected NAV</small><strong>${fmt(e.correctedPrice)} ${label('+' + fmt(e.correctedPrice - e.price), 'mint', 'trend')}</strong></div>
+   </div>
+   <div class="formula">${I('layers', 18)} <span>${qty(receivers[0].units)} units × ${fmt(e.correctedPrice - e.price)}</span> <b>= ${fmt(charge(receivers[0]))} THKD</b> <span>per seller</span></div>
+  </section>
+ </div>
+ <section class="card group">
+   <div class="sectionHead"><div><h2>Investor settlements <span class="count">${e.orders.length}</span></h2></div>
+   <div class="segments" aria-label="Filter investors">${['all', 'direct', 'broker'].map((k, i) => btn('filter:' + k, ['All', 'Direct', 'Broker'][i], 'seg', `aria-pressed="${filter === k}"`)).join('')}</div></div>
+   ${table(
+     ['Investor', 'Route', 'Order', 'Units', 'Correction', 'Status', ''],
+     e.orders
+       .filter((o) => filter === 'all' || filter === o.route)
+       .map(
+         (
+           o,
+         ) => `<tr tabindex="0" data-action="investor:${o.id}" aria-label="Details for ${esc(shownName(o))}">
+    <td><div class="person">${avatar(o)}<div><b>${esc(shownName(o))}</b><code>${esc(short(o.address))}</code></div></div></td>
+    <td><span class="route">${I(o.route === 'direct' ? 'person' : 'broker', 16)}${o.route === 'direct' ? 'Direct' : 'Broker'}</span></td>
+    <td>${o.side === 'sell' ? 'Sell' : 'Buy'}</td><td>${qty(o.units)}</td>
+    <td class="amount">${fmt(charge(o))} <span>THKD</span></td>
+    <td>${o.side !== 'sell' ? label('Ineligible', 'neutral', 'minus') : paid(o) ? label('Paid', 'mint', 'check') : label('Pending', 'gold', 'clock')}</td>
+    <td class="last">${I('chev')}</td></tr>`,
+       )
+       .join(''),
+     'people',
+   )}
+   <div class="callout"><div class="miniIcon">${I('swap', 20)}</div><div><b>Zero net trades, one broker payout</b><p>Bo sold the same number of units Chi bought. The broker reported zero net units, yet Bo was owed ${fmt(charge(e.orders[1]))} THKD.</p></div><a href="#lab" class="link">Challenge the records ${I('arrow', 16)}</a></div>
+ </section>
+ <div class="cards lower"><section class="card"><div class="row"><h2>Settlement activity</h2><a href="#ledger" class="link">All transactions ${I('arrow', 16)}</a></div>
+ ${e.transactions
+   .slice(-4)
+   .reverse()
+   .map(
+     (t) =>
+       `<button class="logRow" data-action="tx:${esc(t.id)}"><span class="miniIcon">${I(t.id.startsWith('pay-') ? 'wallet' : 'receipt')}</span><div><b>${esc(t.title)}</b><small>Ledger ${qty(t.ledger)}</small></div><code>${short(t.hash)}</code>${I('chev', 16)}</button>`,
+   )
+   .join('')}</section>
+ <section class="card"><div class="row"><h2>Protection checks</h2>${btn('checks', 'View all ' + I('arrow', 16), 'link')}</div>
+ ${e.checks
+   .slice(-4)
+   .reverse()
+   .map(
+     (c) =>
+       `<button class="logRow" data-action="checks"><i class="ok">${I('shield', 19)}</i><div><b>${esc(c.title)}</b><small>${esc(c.kind)} · Ledger ${qty(c.ledger)}</small></div>${label('Blocked', 'mint')}</button>`,
+   )
+   .join('')}</section></div>`
+  );
+}
+
+function lab() {
+  const rows = alter(e.orders, selected, e.accounts.sponsor);
+  const net = rows
+    .filter((o) => o.route === 'broker')
+    .reduce((n, o) => n + o.units * (o.side === 'sell' ? -1 : 1), 0);
+  return (
+    title(
+      'Challenge lab',
+      'Run a read-only simulation against the deployed Soroban contract.',
+      btn('checks', I('receipt') + 'Recorded checks'),
+    ) +
+    `
+ <div class="labarea"><section class="card options"><h2>Choose a test</h2>
+ ${Object.entries(challenges)
+   .map(([k, [name]], i) =>
+     btn(
+       'choose:' + k,
+       `<span>0${i + 1}</span>${name}${I('chev', 16)}`,
+       'option',
+       `aria-pressed="${selected === k}"`,
+     ),
+   )
+   .join('')}</section>
+ <section class="card challenge"><div class="row"><h2>${challenges[selected][0]}</h2>${label('Testnet RPC', 'lavender', 'lab')}</div>
+ <p>${challenges[selected][1]}</p>
+ ${table(
+   ['Investor', 'Locked order', 'Test input', 'Units'],
+   e.orders
+     .map((o) => {
+       const row = rows.find((r) => r.id === o.id),
+         different = !row || row.address !== o.address || row.side !== o.side;
+       const text = !row
+         ? 'Removed'
+         : row.address !== o.address
+           ? 'Sponsor wallet'
+           : selected === 'replay' && o.id === 1
+             ? 'Pay again'
+             : row.side === 'buy'
+               ? 'Buy'
+               : 'Sell';
+       return `<tr><td>${esc(shownName(o))}</td><td>${o.side === 'sell' ? 'Sell' : 'Buy'}</td><td class="${different || text === 'Pay again' ? 'edit' : ''}">${text}</td><td>${row ? qty(row.units) : '—'}</td></tr>`;
+     })
+     .join(''),
+   'book',
+ )}
+ <div class="equation"><div><small>Broker net</small><b>${qty(net)} units</b></div><div><small>Gross orders</small><b>${rows.length} of 3</b></div><div><small>Target function</small><b>${selected === 'replay' ? 'pay' : 'verify'}</b></div></div>
+ <div class="row wrapsmall"><span class="quiet">${I('lock', 15)} No funds move</span>${btn('challenge', running ? '<i class="spin"></i>Checking…' : I('play', 16) + 'Run on Testnet', 'btn primary', running ? 'disabled' : '')}</div>
+ <div aria-live="polite">${testResult ? `<div class="result ${testResult.expected ? 'good' : 'warn'}"><b>${testResult.expected ? I('shield') : I('alert')}${testResult.expected ? (testResult.refused ? 'Contract rejected the change' : 'Original book accepted') : testResult.error ? 'Simulation unavailable' : 'Unexpected contract response'}</b><p>${esc(testResult.detail)}${testResult.ledger ? ' · Ledger ' + qty(testResult.ledger) : ''}</p></div>` : ''}</div>
+ </section></div>
+ <section class="card sectionpad"><h2>Why the net can mislead</h2><p>Bo exits and Chi buys 10,000 units through one broker. The fund sees an unchanged position. If someone swaps their roles, both the broker balance and the total seller compensation stay the same. The wrong person would receive 300 THKD.</p><p>ExitParity compares the submitted file with the record the broker and transfer agent approved before the price correction. A payout can only reach its original destination. Try the original file to confirm that the contract still accepts an unchanged record.</p>
+ ${btn('contract', 'Inspect deployed contract ' + I('arrow', 15), 'link')}</section>`
+  );
+}
+
+function txRows() {
+  const q = term.toLowerCase().trim();
+  const found = e.transactions
+    .filter((t) => [t.id, t.title, t.hash, t.ledger].some((x) => String(x).toLowerCase().includes(q)))
+    .reverse();
+  return found.length
+    ? table(
+        ['Transaction', 'Ledger', 'Time (UTC)', 'Hash', 'Result', ''],
+        found
+          .map(
+            (t) => `<tr data-action="tx:${esc(t.id)}" tabindex="0">
+ <td><b>${esc(t.title)}</b></td><td>${qty(t.ledger)}</td><td>${when(t.at).replace(' UTC', '')}</td><td><code>${short(t.hash, 6)}</code></td><td>${label('Success', 'mint', 'check')}</td><td class="last">${I('chev', 16)}</td></tr>`,
+          )
+          .join(''),
+        'history',
+      )
+    : '<div class="empty">No matching transactions. Try the action, hash or ledger number.</div>';
+}
+function ledger() {
+  return (
+    title(
+      'Transactions',
+      'Confirmed Stellar Testnet transactions for the selected case.',
+      btn('download', I('download') + 'Export evidence') +
+        btn('verify', I('shield') + 'Verify on Stellar', 'btn primary'),
+    ) +
+    `
+ <section class="card group"><div class="sectionHead"><h2>Transaction history <span class="count">${e.transactions.length}</span></h2>
+ <label class="search">${I('search', 16)}<input type="search" id="search" placeholder="Action, hash or ledger" value="${esc(term)}" aria-label="Search transactions"></label></div><div id="matches">${txRows()}</div></section>
+ <section class="card sectionpad"><div class="row wrapsmall"><div><h2>Rejected simulations</h2><p>${e.checks.length} checks were run against Testnet without submitting failed payments.</p></div>${btn('checks', 'Inspect checks ' + I('arrow', 16))}</div></section>`
+  );
+}
+function investor(o) {
+  const seller = o.side === 'sell',
+    t = seller ? tx(o.route === 'direct' ? 'pay-ada' : 'pay-bo') : null;
+  openPane(
+    'investor',
+    'Investor details',
+    `<div class="row identity"><div class="person">${avatar(o)}<h3>${esc(shownName(o))}</h3></div>${label(seller ? 'Paid' : 'Ineligible', seller ? 'mint' : 'neutral')}</div>
+ ${fact('Route', o.route === 'broker' ? 'Broker account' : 'Direct holding')}
+ ${fact('Original trade', (seller ? 'Sell ' : 'Buy ') + qty(o.units) + ' FUND')}
+ ${fact('Original value', fmt(o.units * e.price) + ' THKD')}
+ ${fact('Corrected value', fmt(o.units * e.correctedPrice) + ' THKD')}
+ ${fact('Seller correction', fmt(charge(o)) + ' THKD')}
+ <div class="box">${!seller ? 'Chi bought units and is outside this seller correction. A purchase-side adjustment would need a separate administrator review.' : o.route === 'direct' ? 'Ada redeemed all her shares for 107,700 THKD. The price correction added 300 THKD to that wallet.' : 'The broker recorded Bo’s original sale internally. Only the correction moves to his individual Testnet wallet. His first simulated payment failed until he opened a THKD trustline.'}</div>
+ ${codeBlock('Bound wallet', o.address, 'account')}
+ ${t ? btn('tx:' + t.id, 'Open payment receipt ' + I('arrow', 16), 'btn primary wide') : btn('tx:accept', 'View approved trade record ' + I('arrow', 16), 'btn outline wide')}`,
+  );
+}
+function receipt(t) {
+  openPane(
+    'receipt',
+    'Transaction receipt',
+    `<div class="row wrapsmall">${label('Success', 'mint', 'circle')}<small>Stellar Testnet</small></div><h3 class="bigger">${esc(t.title)}</h3>
+ ${fact('Ledger', qty(t.ledger))}${fact('Confirmed', when(t.at))}
+ ${t.id.startsWith('pay-') ? fact('Correction', '300.00 THKD') + codeBlock('Destination', e.accounts[t.id.slice(4)], 'account') : ''}
+ ${codeBlock('Transaction hash', t.hash, 'tx')}
+ ${link('https://horizon-testnet.stellar.org/transactions/' + t.hash, 'Open raw Horizon receipt', 'btn outline wide')}
+ ${btn('verify', I('shield') + 'Verify this case', 'btn primary wide')}`,
+  );
+}
+function checks() {
+  openPane(
+    'checks',
+    'Protection checks',
+    `<div class="list">${e.checks.map((c) => `<article><div class="row"><small>Ledger ${qty(c.ledger)}</small>${label('Rejected', 'mint', 'check')}</div><h3>${esc(c.title)}</h3><code>${esc(c.error)}</code></article>`).join('')}</div>
+ <a href="#lab" data-action="close" class="btn primary wide">Open challenge lab ${I('arrow')}</a>`,
+    'These RPC simulations ran at the indicated points in the original Testnet session. No failed transaction was broadcast. The lab runs new checks against the current contract.',
+  );
+}
+function contract() {
+  openPane(
+    'contract',
+    'Contract & approvals',
+    `
+ ${codeBlock('Soroban contract', e.contract, 'contract')}
+ ${fact('Case ID', esc(e.caseId))}
+ ${codeBlock('Wasm SHA-256', e.wasmHash)}
+ ${codeBlock('Broker', e.accounts.broker, 'account')}${btn('tx:propose', 'View proposed orders ' + I('arrow', 15), 'link')}
+ ${codeBlock('Transfer agent', e.accounts.admin, 'account')}${btn('tx:accept', 'View signed approval ' + I('arrow', 15), 'link')}
+ ${codeBlock('THKD settlement asset', e.assets.THKD.contract, 'contract')}
+ ${codeBlock('FUND share asset', e.assets.FUND.contract, 'contract')}`,
+  );
+}
+const walkthrough = [
+  [
+    'Two positions start at 10,000',
+    'Ada owns her shares directly. The broker holds another 10,000 units for Bo in a pooled account. All positions and assets are synthetic.',
+    'issue',
+  ],
+  [
+    'Two exits, one visible redemption',
+    'Ada redeems 10,000 shares for 107,700 THKD on Stellar. Bo sells as Chi buys the same quantity on the broker’s books. The pooled balance stays at 10,000.',
+    'redeem',
+  ],
+  [
+    'Commit the individual orders',
+    'The broker submits all three rows, including both offsetting trades. The transfer agent signs the identical record. After approval neither can replace the payout list.',
+    'accept',
+  ],
+  [
+    'Correct the original price',
+    'The administrator raises the unit price from 10.77 to 10.80. Both 10,000-unit sellers are short 300 THKD. A calculation on the broker net alone would miss Bo.',
+    'correct',
+  ],
+  [
+    'Lock the entire obligation',
+    'Offering 599 failed in simulation. The sponsor deposits 600 THKD into the contract, enough for both sellers.',
+    'fund',
+  ],
+  [
+    'Pay the direct holder',
+    'Ada receives 300 THKD. Her original redemption and correction now total 108,000 THKD. Bo’s share stays in the contract.',
+    'pay-ada',
+  ],
+  [
+    'A wallet cannot receive THKD',
+    'The simulated transfer to Bo fails because he has no THKD trustline. His claim stays open, Ada keeps her payment and the reserve still holds 300.',
+    'blocked',
+  ],
+  [
+    'Restore access and retry',
+    'Bo creates his trustline. The contract sends 300 THKD to the original wallet, exhausting the reserve. Chi was a buyer and receives no seller payment.',
+    'pay-bo',
+  ],
+  [
+    'Same outcome for both sellers',
+    'Each seller received the same correction. A second simulated request for Bo’s order failed with AlreadyPaid. You can challenge the recorded orders live.',
+    'duplicate',
+  ],
+];
+function replay(index) {
+  const snap = e.snapshots[index],
+    [name, explanation, proof] = walkthrough[index];
+  const t = tx(proof),
+    c = e.checks.find((x) => x.id === proof);
+  openPane(
+    'replay',
+    'Settlement replay',
+    `
+  <div class="row">${label('Recorded step ' + (index + 1) + ' of ' + walkthrough.length, 'lavender', 'clock')}<small>Ledger ${qty(snap.ledger)}</small></div>
+  <div class="progressRail">${walkthrough.map(([title], i) => btn('step:' + i, '', i <= index ? 'fill' : '', `aria-label="${esc(title)}" title="${esc(title)}"`)).join('')}</div>
+  <h3 class="bigger">${name}</h3><p>${explanation}</p>
+  <div class="box replayBalance">
+   ${fact('Ada’s share balance', qty(snap.adaFUND) + ' FUND')}
+   ${fact('Pooled share balance', qty(snap.brokerFUND) + ' FUND')}
+   ${fact('Correction paid', fmt(snap.paid) + ' THKD')}
+   ${fact('Still owed', fmt(snap.owed) + ' THKD')}
+   ${fact('In reserve', fmt(snap.reserve) + ' THKD')}
+  </div>
+  <div class="proof">${t ? link(explorer('tx', t.hash), 'Open transaction ' + short(t.hash)) : `<small>RPC simulation · ${esc(c?.error)}</small>`}</div>
+  <div class="row">${btn('step:' + (index - 1), I('left', 16) + 'Previous', 'btn outline', !index ? 'disabled' : '')}
+  ${index === 8 ? `<a href="#lab" class="btn primary" data-action="close">Challenge records ${I('arrow', 16)}</a>` : btn('step:' + (index + 1), 'Next step ' + I('arrow', 16), 'btn primary')}</div>`,
+  );
+}
+function about() {
+  openPane(
+    'about',
+    'About ExitParity',
+    `<p class="lead">Two sellers exited at the same incorrect price. Only one redemption appeared separately on the fund’s books.</p>
+ <h3>How it works</h3><p>One broker combines Bo’s sale and Chi’s purchase. The matching trades cancel out in the broker’s total. Before a correction, the broker signs all three orders, including Ada’s direct exit. The transfer agent approves the identical record. A separate sponsor funds the shortfall.</p><p>The contract keeps the original recipient for each order. A failed transfer leaves a payable claim, and a completed one cannot be paid a second time.</p>
+ <h3>What is real</h3><p>Testnet share issuance, Ada’s redemption, two approvals, the funded reserve and both correction payments have transaction receipts. The broker’s customer trades and the three names are synthetic. The issuer, agent and sponsor are disposable test identities controlled by the demo.</p>
+ <h3>What requires trust</h3><p>The original records and eligibility come from the broker and administrator. No contract can discover an omitted trade before it is first recorded. One deployment covers one class and date. Fund-side adjustments, legal decisions and real customer data are outside this example.</p>
+ <div class="box">Built by CreativesOnChain for Stellar Hacks Full Orbit. THKD and FUND are valueless test assets.</div>${btn('basis', 'Review the historical example ' + I('arrow', 16), 'btn outline wide')}`,
+  );
+}
+function basis() {
+  openPane(
+    'basis',
+    'Price correction source',
+    `<h3>February 23, 2016</h3><p>The Value Partners China A-Share Select Fund disclosed an incorrect net asset value (NAV) for its Class A HKD Hedged units. The published price pair is the basis for this fictional case.</p>
+ ${fact('Reported NAV', 'HK$10.77')}${fact('Restated NAV', 'HK$10.80')}${fact('Difference per unit', 'HK$0.03')}
+ <p>A hypothetical full exit of 10,000 units therefore has a 300-dollar shortfall. The contract uses integer amounts scaled to seven decimals, with no floating-point settlement math.</p>
+ ${link('https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=4', 'Open the price notice · p. 4', 'btn outline wide')}
+ <h3>Why broker records matter</h3><p>In a separate case, the SEC found that netting at the intermediary level could leave investors with different compensation for identical trades. The Calvert case concerned an overvaluation. This example uses the opposite price direction.</p>
+ ${link('https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5', 'SEC order · paragraphs 17–21')}
+ <div class="box">Aster Growth Fund and all customer details are fictional. The historical notice supplies prices only. No claim is made that the named fund had a broker netting incident or used Stellar.</div>`,
+  );
+}
+
+function verifyPane(result, pending) {
+  const state = {
+    verified: 'Verified on Stellar',
+    unavailable: 'RPC unavailable',
+    partial: 'Partial verification',
+    mismatch: 'Evidence mismatch',
+  };
+  openPane(
+    'verify',
+    'Verify on Stellar',
+    `<div class="verifyBox ${pending ? '' : result.status}">${pending ? '<i class="spin"></i>' : I(result.status === 'verified' ? 'shield' : 'info', 25)}
+ <div><h3>${pending ? 'Contacting Stellar Testnet…' : state[result.status]}</h3><small>${pending ? 'Reading the contract and receipts' : (result.ledger ? 'Ledger ' + qty(result.ledger) + ' · ' : '') + when(result.checkedAt)}</small></div></div>
+ <p>The browser checks the selected evidence against a fresh response from Stellar RPC. No wallet or signature is needed.</p>
+ ${result.results.map((r) => `<div class="verification"><i class="${r.status === 'verified' ? 'ok' : 'amber'}">${I(r.status === 'verified' ? 'circle' : 'alert', 20)}</i><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p></div></div>`).join('')}
+ <p class="tiny">Receipts can age out of the RPC history. A missing record cannot be verified here. Testnet resets can also remove the contract.</p>
+ ${pending ? '' : btn('verify', I('reset') + 'Verify again', 'btn outline wide')}`,
+  );
+}
+let sequence = 0;
+async function verify() {
+  const num = ++sequence,
+    record = e,
+    rows = [];
+  verifyPane({ results: [] }, true);
+  let result;
+  try {
+    result = await verifyLedger(record, {
+      onResult: (r) => {
+        if (num === sequence && currentDialog === 'verify') {
+          rows.push(r);
+          verifyPane({ results: rows }, true);
+        }
+      },
+    });
+  } catch {
+    result = { status: 'unavailable', results: [], checkedAt: new Date().toISOString() };
+  }
+  if (num !== sequence || record !== e) return;
+  verified = result;
+  if (currentDialog === 'verify') verifyPane(result, false);
+  if (active === 'overview') render();
+}
+function download() {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(e, null, 2) + '\n'], { type: 'application/json' }),
+  );
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'exitparity-' + e.contract.slice(0, 8) + '.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+async function loadRun() {
+  if (location.protocol === 'file:') return null;
+  try {
+    const r = await fetch('./api/run', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
+    if (!r.ok || !r.headers.get('content-type')?.includes('application/json')) return null;
+    return await r.json();
+  } catch {
+    return null;
+  }
+}
+function runPane() {
+  const s = runState,
+    ev = s?.evidence,
+    final = ev?.stage === 'complete' && !s.busy && !s.error;
+  const stage = runSteps.findIndex(([id]) => id === ev?.stage);
+  const online = s?.available;
+  if (s?.disconnected) {
+    openPane(
+      'run',
+      'Connection interrupted',
+      `<p>The local server stopped responding. A submitted payment may still complete. Check the current run before starting over.</p>${ev?.contract ? link(explorer('contract', ev.contract), 'Inspect the last known contract') : ''}<div class="box">The local runner stores checkpoints under .local/sessions. To continue after a server restart, use the matching session ID with the CLI as described in the README.</div>${btn('run', I('reset') + 'Check connection', 'btn outline wide')}`,
+    );
+    return;
+  }
+  const next = runSteps[stage + 1];
+  openPane(
+    'run',
+    online ? 'New Testnet run' : 'Run from source',
+    `<p>This creates disposable identities, issues test assets and deploys a separate contract. The published case stays available. No personal wallet or real funds are involved.</p>
+ ${
+   online
+     ? `<div class="box">${s.busy ? 'Running on Stellar Testnet. You can close this panel and return.' : final ? 'All stages complete. Open the run to verify it independently.' : s.error ? esc(s.error) : 'Run all stages in about two minutes, or advance one stage at a time. Friendbot availability can affect timing.'}</div>
+ <div class="stages">${runSteps.map(([id, text], i) => `<div class="stage ${i <= stage ? 'done' : ''}"><span>${i <= stage ? I('check', 15) : i === stage + 1 && s.busy ? '<i class="spin"></i>' : i + 1}</span>${text}</div>`).join('')}</div>
+ ${ev ? `<p class="tiny">${ev.transactions.length} confirmed transactions · ${ev.checks.length} simulated rejections</p>` : ''}
+ ${ev?.contract ? link(explorer('contract', ev.contract), 'Inspect new contract') : ''}
+ ${s.busy ? '' : final ? btn('use', 'Open completed run ' + I('arrow'), 'btn primary wide') + btn('start:complete:new', I('plus') + 'Run another case', 'btn outline wide') : btn('start:complete', I('play', 15) + (s.stage ? 'Resume to completion' : 'Run all stages'), 'btn primary wide') + (next ? btn('start:' + next[0], 'Next · ' + next[1], 'btn outline wide') : '') + (s.error ? btn('start:complete:new', 'Start over', 'btn outline wide') : '')}`
+     : `<div class="box">Fresh deployments require the local runner. From the source folder, start the app with Node 24 and pnpm 11.</div><pre>pnpm install --frozen-lockfile\npnpm start</pre><p>Open <code>http://127.0.0.1:4786</code> and select New run. The contract build is included.</p><p>You can verify the current case and challenge its records here without deploying another contract.</p>
+ ${btn('verify', I('shield') + 'Verify existing case', 'btn primary wide')}`
+ }`,
+  );
+}
+function updateSession() {
+  $('#run').innerHTML = runState?.busy
+    ? '<i class="spin"></i>Running…'
+    : runState?.evidence
+      ? I('layers', 16) + 'My run'
+      : I('plus', 17) + 'New run';
+  if (currentDialog === 'run') runPane();
+  clearTimeout(runTimer);
+  if (runState?.busy)
+    runTimer = setTimeout(async () => {
+      const v = await loadRun();
+      if (v && v.csrf === runState?.csrf) {
+        runState = v;
+        missedPolls = 0;
+      } else if (v || ++missedPolls >= 3) {
+        runState = { ...runState, busy: false, disconnected: true };
+        toast('Local runner disconnected. Check your session.');
+      }
+      updateSession();
+    }, 2300);
+}
+async function launch(stage, fresh) {
+  if (!runState?.available || runState.busy) return;
+  runState.busy = true;
+  runPane();
+  try {
+    const response = await fetch(
+      './api/run?stage=' + encodeURIComponent(stage) + (fresh ? '&new=yes' : ''),
+      { method: 'POST', headers: { 'x-exitparity': runState.csrf } },
+    );
+    const v = await response.json();
+    if (!response.ok) throw Error(v.error);
+    runState = v;
+  } catch (err) {
+    runState.busy = false;
+    runState.error = err.message;
+  }
+  updateSession();
+}
+function use(record) {
+  if (!record || record.stage !== 'complete') return;
+  closePane();
+  e = record;
+  verified = null;
+  testResult = null;
+  filter = 'all';
+  term = '';
+  selected = 'swap';
+  location.hash = 'overview';
+  render();
+  updateSession();
+  window.scrollTo(0, 0);
+}
+
+async function go(b) {
+  const [cmd, id, flag] = b.dataset.action.split(':');
+  switch (cmd) {
+    case 'close':
+      return closePane();
+    case 'step':
+      return replay(Number(id));
+    case 'about':
+      return about();
+    case 'network':
+      return openPane(
+        'network',
+        'Stellar Testnet',
+        `<p>All amounts in this case are valueless test tokens. Run a fresh check to verify balances and transfers.</p>
+ ${fact('Record captured', when(e.generatedAt))}${fact('Confirmed transactions', e.transactions.length)}
+ ${codeBlock('RPC', 'https://soroban-testnet.stellar.org')}
+ ${btn('verify', I('shield') + 'Verify on Stellar', 'btn primary wide')}${btn('contract', 'Contract details', 'btn outline wide')}`,
+      );
+    case 'basis':
+      return basis();
+    case 'copy':
+      try {
+        await navigator.clipboard.writeText(b.dataset.value);
+        b.innerHTML = I('check', 15);
+        b.setAttribute('aria-label', 'Copied');
+        setTimeout(() => {
+          b.innerHTML = I('copy', 15);
+          b.setAttribute('aria-label', b.title);
+        }, 1600);
+      } catch {
+        const text = b.parentElement.querySelector('code');
+        if (text) window.getSelection().selectAllChildren(text);
+      }
+      return;
+    case 'download':
+      return download();
+    case 'verify':
+      return verify();
+    case 'filter':
+      filter = id;
+      render();
+      return;
+    case 'checks':
+      return checks();
+    case 'contract':
+      return contract();
+    case 'investor':
+      return investor(e.orders.find((o) => o.id === Number(id)));
+    case 'tx':
+      return receipt(tx(id));
+    case 'choose':
+      if (!running) {
+        selected = id;
+        testResult = null;
+        render();
+      }
+      return;
+    case 'challenge': {
+      if (running) return;
+      running = true;
+      testResult = null;
+      const source = e,
+        choice = selected;
+      render();
+      let result;
+      try {
+        result = await challenge(source, choice);
+      } catch (err) {
+        result = { error: true, detail: err.message };
+      }
+      if (source === e && choice === selected) testResult = result;
+      running = false;
+      if (active === 'lab') render();
+      return;
+    }
+    case 'run': {
+      const next = await loadRun();
+      if (!next && runState?.available) runState = { ...runState, busy: false, disconnected: true };
+      else runState = next;
+      missedPolls = 0;
+      runPane();
+      updateSession();
+      return;
+    }
+    case 'start':
+      return launch(id, flag === 'new');
+    case 'use':
+      return use(runState?.evidence);
+    case 'switch':
+      return use(original);
+  }
+}
+document.addEventListener('click', (event) => {
+  const b = event.target.closest('[data-action]');
+  if (b) go(b);
+});
+document.addEventListener('keydown', (event) => {
+  if (['Enter', ' '].includes(event.key) && event.target.matches('tr[data-action]')) {
+    event.preventDefault();
+    go(event.target);
+  }
+});
+document.addEventListener('input', (event) => {
+  if (event.target.id === 'search') {
+    term = event.target.value;
+    $('#matches').innerHTML = txRows();
+  }
+});
+window.addEventListener('hashchange', () => {
+  closePane();
+  render();
+  updateSession();
+  window.scrollTo(0, 0);
+});
+async function init() {
+  try {
+    original =
+      globalThis.EXITPARITY_EVIDENCE ||
+      (await fetch('./evidence.json', { cache: 'no-store' }).then((r) => r.json()));
+    if (original.stage !== 'complete' || !original.contract) throw Error('Incomplete case');
+    e = original;
+    render();
+    if (['127.0.0.1', 'localhost'].includes(location.hostname)) runState = await loadRun();
+    updateSession();
+  } catch (error) {
+    console.error(error);
+    main.innerHTML =
+      '<section class="card sectionpad"><h1>Case unavailable</h1><p>A completed Testnet receipt is required. Run the demo or restore public/evidence.json, then reload this page.</p><a class="link" href="./">Reload</a></section>';
+  }
+}
+init();
