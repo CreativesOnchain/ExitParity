@@ -11,10 +11,13 @@ const captions = {
   overview: 'Settlement',
   lab: 'Challenge',
   reconcile: 'Reconcile',
-  ledger: 'Transactions',
+  ledger: 'Ledger',
 };
 const fmt = (n, digits = 2) =>
-  Number(n).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: 7,
+  }).format(n);
 const qty = (n) => fmt(n, 0);
 const esc = (x) =>
   String(x ?? '').replace(
@@ -39,7 +42,12 @@ const link = (url, t, cls = 'link') =>
 const btn = (cmd, t, cls = 'btn outline', rest = '') =>
   `<button class="${cls}" data-action="${cmd}" ${rest}>${t}</button>`;
 const copy = (s, t = 'Copy') =>
-  btn('copy', I('copy', 15), 'copy', `data-value="${esc(s)}" aria-label="${esc(t)}" title="${esc(t)}"`);
+  btn(
+    'copy',
+    I('copy', 15),
+    'copy',
+    `data-value="${esc(s)}" aria-label="${esc(t)}" title="${esc(t)}"`,
+  );
 const label = (text, type = '', icon = '') =>
   `<span class="badge ${type}">${icon ? I(icon, 14) : ''}${esc(text)}</span>`;
 const title = (text, sub, actions = '') =>
@@ -111,9 +119,10 @@ dialog.addEventListener('click', (ev) => {
 
 function render() {
   active = Object.hasOwn(captions, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
-  $('#nav').innerHTML = Object.entries(captions)
-    .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${v}</a>`)
-    .join('');
+  $('#nav').innerHTML =
+    Object.entries(captions)
+      .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${v}</a>`)
+      .join('') + '<a href="./market.html" target="_blank" rel="noopener">Evidence</a>';
   $('#run').innerHTML = runState?.busy
     ? '<i class="spin"></i>Running…'
     : runState?.evidence
@@ -170,7 +179,7 @@ function overview() {
   <section id="detail" tabindex="-1">
    <div class="heading"><div><h2>Settlement breakdown</h2><div class="caption">${esc(e.caseId)} · Aster Growth Fund · Class A ${btn('about', I('info', 16), 'copy', 'aria-label="About this example"')}</div></div>
    <div class="actions">${btn('step:0', I('play', 16) + 'Replay case') + btn('verify', I('shield') + 'Verify on Stellar') + btn('download', I('download'), 'btn outline export', 'aria-label="Export evidence" title="Export evidence"')}</div></div>
-   <div class="row wrapsmall terms"><p>Each seller receives <b>${qty(broker.units)} × ${fmt(delta)} = ${qty(charge(broker))} THKD</b>. Select a name for the receipt.</p>
+   <div class="row wrapsmall terms"><p>Bo receives <b>${qty(broker.units)} × ${fmt(delta)} = ${qty(charge(broker))} THKD</b>. Select a name for the receipt.</p>
    <div class="segments" role="group" aria-label="Filter investors">${['all', 'direct', 'broker'].map((k, i) => btn('filter:' + k, ['All', 'Direct', 'Broker'][i], 'seg', `aria-pressed="${filter === k}"`)).join('')}</div></div>
    <div id="investors">${people()}</div>
    <div class="row summary wrapsmall">${btn('contract', I('lock', 16) + 'Contract ' + esc(short(e.contract)), 'link')}<a href="#ledger" class="link">${e.transactions.length} transactions ${I('arrow', 16)}</a>${btn('checks', e.checks.length + ' simulated rejections ' + I('arrow', 16), 'link')}</div>
@@ -179,7 +188,7 @@ function overview() {
     <h2>Who does the fund owe?</h2>
     <div><p>A transfer agent sees one broker balance. It can stay flat while customers come and go. ExitParity locks the individual trades before a price correction so the agent can reach sellers who already left.</p>
     <p>These are fictional investors and test assets. The price change comes from a published fund notice. ${btn('basis', 'See the sources ' + I('external', 14), 'link')}</p>
-    <a class="link" href="#reconcile">Check a sample broker file ${I('arrow', 16)}</a></div>
+    <a class="link" href="#reconcile">Check a sample broker file ${I('arrow', 16)}</a><p>${link('./trial.html', 'Take the operator trial')} · ${link('./market.html', 'Explore market evidence')}</p></div>
   </section>`;
   return record;
 }
@@ -251,6 +260,8 @@ async function compare() {
 const sampleNames = {
   clean: 'Matched files',
   missing: 'Missing pair',
+  shared: 'Shared omission',
+  fractional: 'Fractional shares',
   swap: 'Swapped roles',
   duplicate: 'Duplicate ID',
   malformed: 'Bad quantity',
@@ -262,24 +273,24 @@ function reconcileView() {
     title(
       'Reconcile a broker file',
       'Check individual trades before the transfer agent approves them.',
-      btn('about', I('info') + 'About this case'),
+      link('./trial.html', 'Take the operator trial', 'btn outline'),
     ) +
     `<div class="reconcile"><div class="scenarios" role="group" aria-label="Examples">${Object.entries(
       sampleNames,
     )
       .map(([k, v]) => btn('sample:' + k, v, 'seg', `aria-pressed="${preset === k}"`))
       .join('')}</div>
- <p>Try a separate five-order example. Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.</p>
+ <p>${preset === 'shared' ? 'Three files agree. The separate execution journal still contains Dee’s sale and Eli’s purchase. Compare the last check.' : preset === 'fractional' ? 'The trades include 10,000.00001 units at a NAV of 1.123456. Compare gross quantities down to the last decimal.' : 'In this separate five-order example, Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.'}</p>
  <div class="inputs">
  <section class="files"><h2>Broker orders</h2>
- <label for="orders">Paste or edit fictional CSV. All three files stay in this tab.</label>
+ <label for="orders">Paste or edit fictional CSV. All four files stay in this tab.</label>
  <textarea id="orders" spellcheck="false" autocomplete="off" maxlength="10000" rows="8" wrap="off">${esc(files.orders)}</textarea>
  <details><summary>Independent records</summary>
- ${['controls', 'approved'].map((k, i) => `<label for="${k}">${i ? 'Transfer agent’s reference orders' : 'Broker’s gross totals'}</label><textarea id="${k}" spellcheck="false" autocomplete="off" maxlength="10000" rows="${i ? 7 : 3}" wrap="off">${esc(files[k])}</textarea>`).join('')}</details>
+ ${['controls', 'approved', 'executions'].map((k, i) => `<label for="${k}">${['Broker’s gross totals', 'Transfer agent’s reference orders', 'Independent execution journal'][i]}</label><textarea id="${k}" spellcheck="false" autocomplete="off" maxlength="10000" rows="${i ? 7 : 3}" wrap="off">${esc(files[k])}</textarea>`).join('')}</details>
  ${btn('sample:' + preset, I('reset', 15) + 'Restore example', 'link')}
  </section>
  <section id="report" aria-live="polite">${reconciliationReport()}</section></div>
- <div class="context"><h2>Before approval</h2><div><p>Match each side to the broker’s separately supplied totals. Then compare each order with the transfer agent’s file. A swap can pass the first check and fail the second.</p><p>This local exercise checks file consistency only. It cannot authenticate the files or detect a trade omitted from all three. No file is signed, uploaded or used to create a Testnet run.</p>
+ <div class="context"><h2>Before approval</h2><div><p>Check the gross totals, reference orders and a separately sourced execution journal. The journal can catch a trade missing from the other three files.</p><p>This rehearsal checks consistency only. Trades omitted everywhere remain invisible. Use fictional data. These files never enter a signed Testnet run.</p>
  <a href="#lab" class="link">Test the signed three-order case ${I('arrow', 16)}</a></div></div></div>`
   );
 }
@@ -289,16 +300,18 @@ function reconciliationReport() {
     status,
     controlsMatch,
     bookMatch,
+    journalMatch,
     metrics: m,
     expected: t,
     issues,
     differences,
-  } = reconcile(files.orders, files.controls, files.approved);
+  } = reconcile(files.orders, files.controls, files.approved, files.executions);
   const name = {
     invalid: 'Fix the file',
     ready: 'Ready for review',
     controls_failed: 'Hold for reconciliation',
     book_mismatch: 'Hold for review',
+    journal_mismatch: 'Hold for missing or changed trades',
   }[status];
   const lines = [...issues, ...differences];
   return `<div class="row wrapsmall"><h2>${name}</h2>${label(ok ? 'Matched' : 'Check failed', ok ? 'mint' : 'gold', ok ? 'check' : 'alert')}</div>
@@ -322,7 +335,7 @@ function reconciliationReport() {
        )
      : ''
  }
- ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Individual trades', bookMatch ? 'Match' : 'Mismatch') : ''}
+ ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Reference orders', bookMatch ? 'Match' : 'Mismatch') + fact('Execution journal', journalMatch ? 'Match' : 'Mismatch') : ''}
  ${
    lines.length
      ? `<ul>${lines
@@ -331,11 +344,12 @@ function reconciliationReport() {
          .join(
            '',
          )}</ul>${lines.length > 8 ? '<p>And ' + (lines.length - 8) + ' more differences.</p>' : ''}`
-     : '<p>Both records agree. Have each party confirm the source before signing.</p>'
+     : '<p>All four records agree. Confirm their sources before signing.</p>'
  }`;
 }
 
 function lab() {
+  const priceCheck = selected === 'wrong_date' || selected === 'wrong_price';
   const rows = alter(e.orders, selected, e.accounts.sponsor);
   const net = rows
     .filter((o) => o.route === 'broker')
@@ -360,31 +374,57 @@ function lab() {
    .join('')}</section>
  <section class="card challenge"><div class="row"><h2>${challenges[selected][0]}</h2>${label('Testnet RPC', 'lavender', 'lab')}</div>
  <p>${challenges[selected][1]}</p>
- ${table(
-   ['Investor', 'Locked order', 'Test input', 'Units'],
-   e.orders
-     .map((o) => {
-       const row = rows.find((r) => r.id === o.id),
-         different = !row || row.address !== o.address || row.side !== o.side;
-       const text = !row
-         ? 'Removed'
-         : row.address !== o.address
-           ? 'Sponsor wallet'
-           : selected === 'replay' && o.id === 1
-             ? 'Pay again'
-             : row.side === 'buy'
-               ? 'Buy'
-               : 'Sell';
-       return `<tr><td>${esc(shownName(o))}</td><td>${o.side === 'sell' ? 'Sell' : 'Buy'}</td><td class="${different || text === 'Pay again' ? 'edit' : ''}">${text}</td><td>${row ? qty(row.units) : '—'}</td></tr>`;
-     })
-     .join(''),
-   'book',
- )}
- <div class="equation"><div><small>Broker net</small><b>${qty(net)} units</b></div><div><small>Gross orders</small><b>${rows.length} of 3</b></div><div><small>Target function</small><b>${selected === 'replay' ? 'pay' : 'verify'}</b></div></div>
+ ${
+   priceCheck
+     ? table(
+         ['Field', 'Reviewer signed', 'Test input'],
+         [
+           ['Fund / Class', 'EP / A-HKD', 'EP / A-HKD'],
+           ['NAV date', '2016-02-23', selected === 'wrong_date' ? '2016-02-24' : '2016-02-23'],
+           ['Revision', 'R1', 'R1'],
+           ['New NAV', '10.80', selected === 'wrong_price' ? '10.81' : '10.80'],
+         ]
+           .map(
+             ([title, source, trial]) =>
+               '<tr><td>' +
+               title +
+               '</td><td>' +
+               source +
+               '</td><td class="' +
+               (source !== trial ? 'edit' : '') +
+               '">' +
+               trial +
+               '</td></tr>',
+           )
+           .join(''),
+         'book',
+       )
+     : table(
+         ['Investor', 'Locked order', 'Test input', 'Units'],
+         e.orders
+           .map((o) => {
+             const row = rows.find((r) => r.id === o.id),
+               different = !row || row.address !== o.address || row.side !== o.side;
+             const text = !row
+               ? 'Removed'
+               : row.address !== o.address
+                 ? 'Sponsor wallet'
+                 : selected === 'replay' && o.id === 1
+                   ? 'Pay again'
+                   : row.side === 'buy'
+                     ? 'Buy'
+                     : 'Sell';
+             return `<tr><td>${esc(shownName(o))}</td><td>${o.side === 'sell' ? 'Sell' : 'Buy'}</td><td class="${different || text === 'Pay again' ? 'edit' : ''}">${text}</td><td>${row ? qty(row.units) : '—'}</td></tr>`;
+           })
+           .join(''),
+         'book',
+       )
+ }
+ <div class="equation"><div><small>Broker net</small><b>${qty(net)} units</b></div><div><small>Gross orders</small><b>${rows.length} of 3</b></div><div><small>Target function</small><b>${priceCheck ? 'verify_price' : selected === 'replay' ? 'pay' : 'verify'}</b></div></div>
  <div class="row wrapsmall"><span class="quiet">${I('lock', 15)} No funds move</span>${btn('challenge', running ? '<i class="spin"></i>Checking…' : I('play', 16) + 'Run on Testnet', 'btn primary', running ? 'disabled' : '')}</div>
  <div aria-live="polite">${testResult ? `<div class="result ${testResult.expected ? 'good' : 'warn'}"><b>${testResult.expected ? I('shield') : I('alert')}${testResult.expected ? (testResult.refused ? 'Contract rejected the change' : 'Original book accepted') : testResult.error ? 'Simulation unavailable' : 'Unexpected contract response'}</b><p>${esc(testResult.detail)}${testResult.ledger ? ' · Ledger ' + qty(testResult.ledger) : ''}</p></div>` : ''}</div>
  </section></div>
- <section class="card sectionpad"><h2>Why the net can mislead</h2><p>Bo exits and Chi buys 10,000 units through one broker. The fund sees an unchanged position. If someone swaps their roles, both the broker balance and the total seller compensation stay the same. The wrong person would receive 300 THKD.</p><p>ExitParity compares the submitted file with the record the broker and transfer agent approved before the price correction. A payout can only reach its original destination. Try the original file to confirm that the contract still accepts an unchanged record.</p>
+ <section class="card sectionpad">${priceCheck ? '<h2>Why the date matters</h2><p>One published fund notice lists €96.45 on two dates but corrects them to €97.10 and €97.11. On 2,000 units a one-day mix-up costs €20. This separate THKD case uses the same safeguard. A reviewer commits the price for this class, currency, NAV date and revision before the administrator can apply it.</p><p>The reviewer must verify the source. The contract can enforce agreement, but cannot authenticate the fund’s price notice.</p>' : `<h2>Why the net can mislead</h2><p>Bo exits and Chi buys 10,000 units through one broker. The fund sees an unchanged position. If someone swaps their roles, both the broker balance and the total seller compensation stay the same. The wrong person would receive 300 THKD.</p><p>ExitParity compares the submitted file with the record the broker and transfer agent approved before the price correction. A payout can only reach its original destination. Try the original file to confirm that the contract still accepts an unchanged record.</p>`}
  ${btn('contract', 'Inspect deployed contract ' + I('arrow', 15), 'link')}</section>`
   );
 }
@@ -392,7 +432,9 @@ function lab() {
 function txRows() {
   const q = term.toLowerCase().trim();
   const found = e.transactions
-    .filter((t) => [t.id, t.title, t.hash, t.ledger].some((x) => String(x).toLowerCase().includes(q)))
+    .filter((t) =>
+      [t.id, t.title, t.hash, t.ledger].some((x) => String(x).toLowerCase().includes(q)),
+    )
     .reverse();
   return found.length
     ? table(
@@ -433,7 +475,7 @@ function investor(o) {
  ${fact('Original value', fmt(o.units * e.price) + ' THKD')}
  ${fact('Corrected value', fmt(o.units * e.correctedPrice) + ' THKD')}
  ${fact('Seller correction', fmt(charge(o)) + ' THKD')}
- <div class="box">${!seller ? 'Chi bought units and is outside this seller correction. A purchase-side adjustment would need a separate administrator review.' : o.route === 'direct' ? 'Ada redeemed all her shares for 107,700 THKD. The price correction added 300 THKD to that wallet.' : 'The broker recorded Bo’s original sale internally. Only the correction moves to his individual Testnet wallet. His first simulated payment failed until he opened a THKD trustline.'}</div>
+ <div class="box">${!seller ? 'Chi bought units and is outside this seller correction. A purchase-side adjustment would need a separate administrator review.' : o.route === 'direct' ? 'Ada redeemed all her shares for 107,701.34625 THKD. The price correction added 300.00375 THKD to that wallet.' : 'The broker recorded Bo’s original sale internally. Only the correction moves to his individual Testnet wallet. His first simulated payment failed until he opened a THKD trustline.'}</div>
  ${codeBlock('Bound wallet', o.address, 'account')}
  ${t ? btn('tx:' + t.id, 'Open payment receipt ' + I('arrow', 16), 'btn primary wide') : btn('tx:accept', 'View approved trade record ' + I('arrow', 16), 'btn outline wide')}`,
   );
@@ -444,7 +486,7 @@ function receipt(t) {
     'Transaction receipt',
     `<div class="row wrapsmall">${label('Success', 'mint', 'circle')}<small>Stellar Testnet</small></div><h3 class="bigger">${esc(t.title)}</h3>
  ${fact('Ledger', qty(t.ledger))}${fact('Confirmed', when(t.at))}
- ${t.id.startsWith('pay-') ? fact('Correction', '300.00 THKD') + codeBlock('Destination', e.accounts[t.id.slice(4)], 'account') : ''}
+ ${t.id.startsWith('pay-') ? fact('Correction', fmt(charge(e.orders[t.id === 'pay-ada' ? 0 : 1])) + ' THKD') + codeBlock('Destination', e.accounts[t.id.slice(4)], 'account') : ''}
  ${codeBlock('Transaction hash', t.hash, 'tx')}
  ${link('https://horizon-testnet.stellar.org/transactions/' + t.hash, 'Open raw Horizon receipt', 'btn outline wide')}
  ${btn('verify', I('shield') + 'Verify this case', 'btn primary wide')}`,
@@ -467,6 +509,7 @@ function contract() {
  ${codeBlock('Soroban contract', e.contract, 'contract')}
  ${fact('Case ID', esc(e.caseId))}
  ${codeBlock('Wasm SHA-256', e.wasmHash)}
+ ${codeBlock('Independent reviewer', e.accounts.reviewer, 'account')}${btn('tx:attest_book', 'Execution journal ' + I('arrow', 15), 'link')} · ${btn('tx:attest_price', 'Signed price ' + I('arrow', 15), 'link')}
  ${codeBlock('Broker', e.accounts.broker, 'account')}${btn('tx:propose', 'View proposed orders ' + I('arrow', 15), 'link')}
  ${codeBlock('Transfer agent', e.accounts.admin, 'account')}${btn('tx:accept', 'View signed approval ' + I('arrow', 15), 'link')}
  ${codeBlock('THKD settlement asset', e.assets.THKD.contract, 'contract')}
@@ -475,33 +518,33 @@ function contract() {
 }
 const walkthrough = [
   [
-    'Two positions start at 10,000',
-    'Ada owns her shares directly. The broker holds another 10,000 units for Bo in a pooled account. All positions and assets are synthetic.',
+    'Issue the initial positions',
+    'Ada owns 10,000.125 shares directly. The broker holds 10,000 units for Bo in a pooled account. All positions and assets are synthetic.',
     'issue',
   ],
   [
     'Two exits, one visible redemption',
-    'Ada redeems 10,000 shares for 107,700 THKD on Stellar. Bo sells as Chi buys the same quantity on the broker’s books. The pooled balance stays at 10,000.',
+    'Ada redeems 10,000.125 shares for 107,701.34625 THKD on Stellar. Bo sells and Chi buys 10,000 shares on the broker’s books. The pooled balance stays at 10,000.',
     'redeem',
   ],
   [
     'Commit the individual orders',
-    'The broker submits all three rows, including both offsetting trades. The transfer agent signs the identical record. After approval neither can replace the payout list.',
+    'A reviewer signs the independent execution journal first. The broker must submit all three rows, including both offsetting trades. The transfer agent signs the identical record. After approval neither can replace the payout list.',
     'accept',
   ],
   [
     'Correct the original price',
-    'The administrator raises the unit price from 10.77 to 10.80. Both 10,000-unit sellers are short 300 THKD. A calculation on the broker net alone would miss Bo.',
+    'The reviewer signs 10.80 for the approved class, currency, date and revision. The administrator matches it. Ada is owed 300.00375 THKD and Bo is owed 300. A calculation on the broker net alone would miss Bo.',
     'correct',
   ],
   [
     'Lock the entire obligation',
-    'Offering 599 failed in simulation. The sponsor deposits 600 THKD into the contract, enough for both sellers.',
+    'Offering 599 failed in simulation. The sponsor deposits 600.00375 THKD into the contract, enough for both sellers.',
     'fund',
   ],
   [
     'Pay the direct holder',
-    'Ada receives 300 THKD. Her original redemption and correction now total 108,000 THKD. Bo’s share stays in the contract.',
+    'Ada receives 300.00375 THKD. Her original redemption and correction now total 108,001.35 THKD. Bo’s share stays in the contract.',
     'pay-ada',
   ],
   [
@@ -516,7 +559,7 @@ const walkthrough = [
   ],
   [
     'Same outcome for both sellers',
-    'Each seller received the same correction. A second simulated request for Bo’s order failed with AlreadyPaid. You can challenge the recorded orders live.',
+    'Each seller recovered 0.03 THKD per unit. A second simulated request for Bo’s order failed with AlreadyPaid. You can challenge the recorded orders live.',
     'duplicate',
   ],
 ];
@@ -549,9 +592,9 @@ function about() {
     'about',
     'About ExitParity',
     `<p class="lead">Two sellers exited at the same incorrect price. Only one redemption appeared separately on the fund’s books.</p>
- <h3>How it works</h3><p>One broker combines Bo’s sale and Chi’s purchase. The matching trades cancel out in the broker’s total. Before a correction, the broker signs all three orders, including Ada’s direct exit. The transfer agent approves the identical record. A separate sponsor funds the shortfall.</p><p>The contract keeps the original recipient for each order. A failed transfer leaves a payable claim, and a completed one cannot be paid a second time.</p>
- <h3>What is real</h3><p>Testnet share issuance, Ada’s redemption, two approvals, the funded reserve and both correction payments have transaction receipts. The broker’s customer trades and the three names are synthetic. The issuer, agent and sponsor are disposable test identities controlled by the demo.</p>
- <h3>What requires trust</h3><p>The original records and eligibility come from the broker and administrator. No contract can discover an omitted trade before it is first recorded. One deployment covers one class and date. Fund-side adjustments, legal decisions and real customer data are outside this example.</p>
+ <h3>How it works</h3><p>One broker combines Bo’s sale and Chi’s purchase. The matching trades cancel out in the broker’s total. A separate reviewer signs the execution journal. Before a correction, the broker signs all three orders, including Ada’s direct exit. The transfer agent approves the same record and must match the reviewer’s signed NAV date and price. A separate sponsor funds the shortfall.</p><p>The contract keeps the original recipient for each order. A failed transfer leaves a payable claim, and a completed one cannot be paid a second time.</p>
+ <h3>What is real</h3><p>Testnet share issuance, Ada’s redemption, the journal and price approvals, the funded reserve and both correction payments have transaction receipts. The broker’s customer trades and the three names are synthetic. The demo controls all eight disposable identities. It demonstrates separate authorizations, with no participating institution.</p>
+ <h3>What requires trust</h3><p>A reviewer must independently source the journal and the fund’s price revision. If every source omits a trade or both approvers accept a wrong price, a contract cannot infer the truth. One deployment covers one class and date. Fund-side adjustments, legal decisions and real customer data are outside this example.</p>
  <div class="box">Built by CreativesOnChain for Stellar Hacks Full Orbit. THKD and FUND are valueless test assets.</div>${btn('basis', 'Review the historical example ' + I('arrow', 16), 'btn outline wide')}`,
   );
 }
@@ -561,11 +604,11 @@ function basis() {
     'Price correction source',
     `<h3>February 23, 2016</h3><p>The Value Partners China A-Share Select Fund disclosed an incorrect net asset value (NAV) for its Class A HKD Hedged units. The published price pair is the basis for this fictional case.</p>
  ${fact('Reported NAV', 'HK$10.77')}${fact('Restated NAV', 'HK$10.80')}${fact('Difference per unit', 'HK$0.03')}
- <p>A hypothetical full exit of 10,000 units therefore has a 300-dollar shortfall. The contract uses integer amounts scaled to seven decimals, with no floating-point settlement math.</p>
+ <p>A hypothetical full exit of 10,000 units therefore has a 300-dollar shortfall. The contract uses five decimals for shares and seven for money. Each sale rounds once to the nearest token atom, with ties rounded up.</p>
  ${link('https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=4', 'Open the price notice · p. 4', 'btn outline wide')}
  <h3>Why broker records matter</h3><p>In a separate case, the SEC found that netting at the intermediary level could leave investors with different compensation for identical trades. The Calvert case concerned an overvaluation. This example uses the opposite price direction.</p>
- ${link('https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5', 'SEC order · paragraphs 17–21')}
- <div class="box">Aster Growth Fund and all customer details are fictional. The historical notice supplies prices only. No claim is made that the named fund had a broker netting incident or used Stellar.</div>`,
+ ${link('https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5', 'SEC order · paragraphs 17–21')}<p>${link('./market.html', 'Explore 231 historical price rows')}</p>
+ <div class="box">Aster Growth Fund and all customer details are fictional. Only the prices are historical. No claim is made that the named fund had a broker netting incident or used Stellar.</div>`,
   );
 }
 
@@ -749,10 +792,11 @@ async function launchInBrowser(stage, fresh) {
 
 function progressMarkup(s, ev, final) {
   let message =
-    'Run every stage in about two minutes or step through the settlement. Testnet faucet limits can affect timing.';
+    'Run every stage in a few minutes or step through the settlement. Testnet faucet limits can affect timing.';
   if (s.busy) message = s.note || 'Running on Stellar Testnet…';
   else if (s.error) message = s.error;
-  else if (final) message = 'All stages complete. Open this run to verify its contract and receipts.';
+  else if (final)
+    message = 'All stages complete. Open this run to verify its contract and receipts.';
   const snapshot = ev?.snapshots?.at(-1);
   const stages = ev?.transactions?.length || 0;
   const amounts =
@@ -761,7 +805,7 @@ function progressMarkup(s, ev, final) {
       : '';
   return `<div class="box" role="status">${esc(message)}
     ${s.browser && !final ? '<small>Keep this tab open. Each session uses new Testnet keys held only in memory.</small>' : ''}
-    ${s.busy || stages ? `<progress value="${stages}" max="14" aria-label="Confirmed transactions"></progress>${amounts}` : ''}
+    ${s.busy || stages ? `<progress value="${stages}" max="16" aria-label="Confirmed transactions"></progress>${amounts}` : ''}
   </div>`;
 }
 
@@ -861,7 +905,9 @@ async function go(b) {
       preset = id;
       files = { ...reconciliationSamples[id] };
       render();
-      document.querySelector('[data-action="sample:' + preset + '"]').focus({ preventScroll: true });
+      document
+        .querySelector('[data-action="sample:' + preset + '"]')
+        .focus({ preventScroll: true });
       return;
     case 'filter':
       filter = id;
@@ -938,7 +984,7 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('input', (event) => {
-  if (['orders', 'controls', 'approved'].includes(event.target.id)) {
+  if (['orders', 'controls', 'approved', 'executions'].includes(event.target.id)) {
     files[event.target.id] = event.target.value;
     $('#report').innerHTML = reconciliationReport();
     document

@@ -1,9 +1,9 @@
 // Browser equivalent of scripts/testnet.mjs. The public evidence has the same shape.
-// All seven signing identities and any unconfirmed envelope stay in this run's closure.
+// All eight signing identities and any unconfirmed envelope stay in this run's closure.
 // No wallet connection, user credentials, local persistence, or privileged backend.
 const RPC = 'https://soroban-testnet.stellar.org';
 const FRIEND = 'https://friendbot.stellar.org';
-const EXPECTED_WASM = 'd73d63c4f2ce314f4b353ea4f64fba0eaa1e4a06767d9e1444f4510f1bbc8111';
+const EXPECTED_WASM = 'c0bccf89a27649c41f774764b3cae76964d542ff055070398e65188344098f8b';
 const hex = (bytes) => Array.from(bytes, (n) => n.toString(16).padStart(2, '0')).join('');
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const assert = {
@@ -37,11 +37,21 @@ export function createRun() {
     rpc,
   } = globalThis.StellarSdk;
   const NETWORK = Networks.TESTNET;
-  const CASE = 'EP/FUND/A-HKD/2016-02-23';
+  const CASE = 'EP/FUND/A-HKD/2016-02-23/R1';
   const SCALE = 10_000_000n;
   const ORIGINAL = 107_700_000n;
   const CORRECTED = 108_000_000n;
-  const STAGES = ['issue', 'setup', 'close', 'correct', 'fund', 'ada', 'block', 'retry', 'complete'];
+  const STAGES = [
+    'issue',
+    'setup',
+    'close',
+    'correct',
+    'fund',
+    'ada',
+    'block',
+    'retry',
+    'complete',
+  ];
   const quantity = (amount) => Number(amount) / Number(SCALE);
   const money = (amount) => nativeToScVal(BigInt(amount), { type: 'i128' });
   const ident = (id) => nativeToScVal(id, { type: 'u32' });
@@ -57,8 +67,15 @@ export function createRun() {
       address: accounts[who],
       route: i ? 'broker' : 'direct',
       side: i === 2 ? 'buy' : 'sell',
-      units: 10_000,
+      units: i === 0 ? 10_000.125 : 10_000,
     }));
+  }
+
+  function shareAtoms(units) {
+    const value = String(units);
+    if (!/^[0-9]+(?:\.[0-9]{1,5})?$/.test(value)) throw new Error('Invalid share precision');
+    const [whole, fraction = ''] = value.split('.');
+    return BigInt(whole) * 100000n + BigInt(fraction.padEnd(5, '0'));
   }
 
   function orderVector(orders) {
@@ -70,7 +87,7 @@ export function createRun() {
             id: o.id,
             recipient: o.address,
             sell: o.side === 'sell',
-            units: BigInt(o.units),
+            units: shareAtoms(o.units),
           },
           {
             type: {
@@ -98,7 +115,8 @@ export function createRun() {
         const text = await response.text();
         if (!response.ok) {
           const error = new Error('HTTP ' + response.status + ' from ' + new URL(url).host);
-          error.permanent = response.status < 500 && response.status !== 429 && response.status !== 408;
+          error.permanent =
+            response.status < 500 && response.status !== 429 && response.status !== 408;
           throw error;
         }
         return JSON.parse(text);
@@ -196,7 +214,7 @@ export function createRun() {
     return b;
   }
 
-  const roles = ['issuer', 'admin', 'broker', 'sponsor', 'ada', 'bo', 'chi'];
+  const roles = ['issuer', 'admin', 'broker', 'reviewer', 'sponsor', 'ada', 'bo', 'chi'];
   const sign = Object.fromEntries(roles.map((role) => [role, Keypair.random()]));
   const a = Object.fromEntries(roles.map((role) => [role, sign[role].publicKey()]));
   const state = {
@@ -206,7 +224,7 @@ export function createRun() {
     faucetRequested: false,
   };
   const e = {
-    schema: 1,
+    schema: 2,
     network: 'testnet',
     rpc: RPC,
     caseId: CASE,
@@ -303,7 +321,8 @@ export function createRun() {
         if (submitted.status === 'ERROR') {
           result = await rpcCall('getTransaction', { hash: p.hash });
           if (result.status === 'NOT_FOUND') {
-            const error = xdr.TransactionResult.fromXdr(submitted.errorResultXdr, 'base64').result.type;
+            const error = xdr.TransactionResult.fromXdr(submitted.errorResultXdr, 'base64').result
+              .type;
             if (error === 'txTooLate') {
               const account = await accountFor(tx.source);
               if (account && BigInt(account.sequenceNumber()) + 1n === BigInt(tx.sequence)) {
@@ -390,9 +409,9 @@ export function createRun() {
         line('ada', cash),
         line('chi', cash),
         line('sponsor', cash),
-        mint('ada', fund, '10000'),
+        mint('ada', fund, '10000.125'),
         mint('broker', fund, '10000'),
-        mint('sponsor', cash, '108300'),
+        mint('sponsor', cash, '108301.35'),
       ],
       ['ada', 'broker', 'chi', 'issuer'],
     );
@@ -401,11 +420,16 @@ export function createRun() {
   async function setup() {
     await commit(
       'redeem',
-      'Burn Ada’s 10,000 shares against 107,700 THKD',
+      'Redeem Ada’s 10,000.125 shares for 107,701.34625 THKD',
       'sponsor',
       [
-        Op.payment({ asset: asset(a, 'FUND'), source: a.ada, destination: a.issuer, amount: '10000' }),
-        Op.payment({ asset: asset(a, 'THKD'), destination: a.ada, amount: '107700' }),
+        Op.payment({
+          asset: asset(a, 'FUND'),
+          source: a.ada,
+          destination: a.issuer,
+          amount: '10000.125',
+        }),
+        Op.payment({ asset: asset(a, 'THKD'), destination: a.ada, amount: '107701.34625' }),
       ],
       ['ada'],
     );
@@ -440,6 +464,7 @@ export function createRun() {
           address(a.broker),
           address(e.assets.THKD.contract),
           nativeToScVal(CASE, { type: 'string' }),
+          address(a.reviewer),
         ],
       }),
     );
@@ -472,9 +497,25 @@ export function createRun() {
   const invoke = (method, ...args) => call(e.contract, method, ...args);
   const book = (method, orders = e.orders) => invoke(method, money(ORIGINAL), orderVector(orders));
   const pay = (id) => invoke('pay', ident(id));
-  const deposit = (amount) => invoke('fund', address(a.sponsor), money(BigInt(amount) * SCALE));
+  const deposit = (atoms) => invoke('fund', address(a.sponsor), money(atoms));
+  const change = (method, price, key = CASE) =>
+    invoke(method, nativeToScVal(key, { type: 'string' }), money(price));
 
   async function close() {
+    // In this fictional case the independent journal is fixed before any broker file arrives.
+    await commit(
+      'attest_book',
+      'Reviewer signs the execution journal',
+      'reviewer',
+      book('attest_book'),
+    );
+    await reject(
+      'shared_omission',
+      'Submit a shortened book against the full execution journal',
+      'broker',
+      book('propose', e.orders.slice(0, 1)),
+      6,
+    );
     // Ask the RPC to record the proper broker source authorization. Reuse that exact
     // entry with a different source account and enforce authorization on simulation.
     if (!e.checks.some((c) => c.id === 'wrong-signer')) {
@@ -520,28 +561,59 @@ export function createRun() {
   }
 
   async function correct() {
+    await commit(
+      'attest_price',
+      'Reviewer signs the class, currency, NAV date, revision and price',
+      'reviewer',
+      change('attest_price', CORRECTED),
+    );
     await reject(
       'wrong-price',
       'Try a downward correction on the upward-only path',
       'admin',
-      invoke('correct', money(ORIGINAL - 100000n)),
+      change('correct', ORIGINAL - 100000n),
       7,
+    );
+    await reject(
+      'wrong_date',
+      'Use the following NAV date',
+      'admin',
+      change('correct', CORRECTED, CASE.replace('02-23', '02-24')),
+      13,
+    );
+    await reject(
+      'wrong_price',
+      'Substitute a higher price on the approved date',
+      'admin',
+      change('correct', CORRECTED + 100000n),
+      13,
     );
     await commit(
       'correct',
       'Correct the approved price from 10.77 to 10.80',
       'admin',
-      invoke('correct', money(CORRECTED)),
+      change('correct', CORRECTED),
     );
   }
 
   async function fund() {
-    await reject('underfund', 'Offer 599 THKD against 600 THKD due', 'sponsor', deposit(599), 8);
-    await commit('fund', 'Lock 600 THKD for both sellers', 'sponsor', deposit(600));
+    await reject(
+      'underfund',
+      'Offer 599 THKD against 600.00375 THKD due',
+      'sponsor',
+      deposit(599n * SCALE),
+      8,
+    );
+    await commit(
+      'fund',
+      'Lock 600.00375 THKD for both sellers',
+      'sponsor',
+      deposit(6_000_037_500n),
+    );
   }
   async function ada() {
     await reject('buyer', 'Request a seller payment for buyer Chi', 'sponsor', pay(3), 10);
-    await commit('pay-ada', 'Deliver Ada’s 300 THKD correction', 'sponsor', pay(1));
+    await commit('pay-ada', 'Deliver Ada’s 300.00375 THKD correction', 'sponsor', pay(1));
   }
 
   async function block() {
@@ -570,33 +642,39 @@ export function createRun() {
     for (const [i, row] of e.orders.entries()) {
       assert.equal(claims[i].recipient, row.address);
       assert.equal(claims[i].paid, row.side === 'sell');
-      assert.equal(quantity(claims[i].amount), row.side === 'sell' ? 300 : 0);
+      assert.equal(quantity(claims[i].amount), [300.00375, 300, 0][i]);
     }
   }
 
   async function snapshot(stage) {
     const b = await balances(a);
     const idx = STAGES.indexOf(stage);
-    assert.equal(b.adaFUND, idx === 0 ? 10000 : 0);
+    assert.equal(b.adaFUND, idx === 0 ? 10000.125 : 0);
     assert.equal(b.brokerFUND, 10000);
-    assert.equal(b.adaTHKD, idx === 0 ? 0 : idx >= 5 ? 108000 : 107700);
+    assert.equal(b.adaTHKD, idx === 0 ? 0 : idx >= 5 ? 108001.35 : 107701.34625);
     assert.equal(b.boTHKD, idx >= 7 ? 300 : 0);
     assert.equal(b.boTrustline, idx >= 7);
     assert.equal(b.chiTHKD, 0);
     const s = e.contract ? await read(e, 'summary') : null;
     const reserve = quantity(s?.reserved || 0),
       paid = quantity(s?.paid || 0),
-      owed = quantity(s?.liability || 0) - paid;
-    assert.equal(b.sponsorTHKD + reserve + b.adaTHKD + b.boTHKD, 108300);
+      owed = quantity((s?.liability || 0n) - (s?.paid || 0n));
+    const cashAtoms = [b.sponsorTHKD, reserve, b.adaTHKD, b.boTHKD].reduce(
+      (sum, amount) => sum + Math.round(amount * 1e7),
+      0,
+    );
+    assert.equal(cashAtoms, 1_083_013_500_000);
     if (s) {
       assert.equal(s.stage, [null, 0, 2, 3, 4, 4, 4, 5, 5][idx]);
       assert.equal(s.admin, a.admin);
+      assert.equal(s.reviewer, a.reviewer);
+      assert.equal(s.attested_price, idx >= 3 ? CORRECTED : 0n);
       assert.equal(s.broker, a.broker);
       assert.equal(s.token, e.assets.THKD.contract);
       assert.equal(String(s.case_id), CASE);
       assert.equal(s.price, idx >= 2 ? ORIGINAL : 0n);
       assert.equal(s.corrected, idx >= 3 ? CORRECTED : 0n);
-      assert.equal(owed + paid, idx >= 3 ? 600 : 0);
+      assert.equal(s.liability, idx >= 3 ? 6_000_037_500n : 0n);
       assert.equal(reserve, idx >= 4 ? owed : 0);
       const backing = await read(
         { ...e, contract: e.assets.THKD.contract },

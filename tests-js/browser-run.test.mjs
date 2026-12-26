@@ -25,7 +25,7 @@ test('browser runs start offline, have isolated identities and expose only detac
   const second = createRun();
   const snapshot = first.getEvidence();
   const keys = Object.values(snapshot.accounts);
-  assert.equal(new Set([...keys, ...Object.values(second.getEvidence().accounts)]).size, 14);
+  assert.equal(new Set([...keys, ...Object.values(second.getEvidence().accounts)]).size, 16);
   assert.ok(keys.every((key) => StellarSdk.StrKey.isValidEd25519PublicKey(key)));
   assert.doesNotMatch(JSON.stringify(snapshot), /S[A-Z2-7]{55}/);
   snapshot.orders[1].address = snapshot.accounts.chi;

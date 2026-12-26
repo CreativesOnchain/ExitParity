@@ -18,6 +18,7 @@ const CORRECTED: u32 = 3;
 const FUNDED: u32 = 4;
 const SETTLED: u32 = 5;
 const MAX_ROWS: u32 = 16;
+const SHARE_SCALE: i128 = 100_000;
 
 #[contracterror]
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -35,6 +36,7 @@ pub enum Error {
     NotSeller = 10,
     AlreadyPaid = 11,
     Overflow = 12,
+    PriceMismatch = 13,
 }
 
 #[contracttype]
@@ -44,7 +46,7 @@ pub struct Order {
     pub id: u32,
     pub recipient: Address,
     pub sell: bool,
-    /// Whole shares, always positive. The side is encoded separately.
+    /// Positive hundred-thousandths of one share. Side is encoded separately.
     pub units: i128,
 }
 
@@ -52,13 +54,16 @@ pub struct Order {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Summary {
     pub admin: Address,
+    pub attested_price: i128,
     pub broker: Address,
+    /// Immutable class, currency, applicable NAV date and source revision.
     pub case_id: String,
     pub corrected: i128,
     pub liability: i128,
     pub paid: i128,
     pub price: i128,
     pub reserved: i128,
+    pub reviewer: Address,
     pub stage: u32,
     pub token: Address,
 }
@@ -75,13 +80,26 @@ pub struct Claim {
 #[contracttype]
 enum Key {
     State,
-    Orders,
+    Executions,
     Paid(u32),
 }
 
 #[contractevent]
 pub struct Proposed {
     pub count: u32,
+    pub price: i128,
+}
+
+#[contractevent]
+pub struct ExecutionsAttested {
+    pub case_id: String,
+    pub count: u32,
+    pub price: i128,
+}
+
+#[contractevent]
+pub struct PriceAttested {
+    pub case_id: String,
     pub price: i128,
 }
 
@@ -169,11 +187,34 @@ fn validate(env: &Env, orders: &Vec<Order>) -> Result<(), Error> {
 }
 
 fn entitlement(row: &Order, delta: i128) -> Result<i128, Error> {
-    if row.sell {
-        row.units.checked_mul(delta).ok_or(Error::Overflow)
-    } else {
-        Ok(0)
+    if !row.sell || delta == 0 {
+        return Ok(0);
     }
+    // Round each seller to the nearest token atom, ties up. Split both
+    // factors so intermediate multiplication cannot overflow a valid result.
+    let whole = row.units / SHARE_SCALE;
+    let part = row.units % SHARE_SCALE;
+    let fractional = part * (delta / SHARE_SCALE);
+    let rounded = (part * (delta % SHARE_SCALE) + SHARE_SCALE / 2) / SHARE_SCALE;
+    let amount = whole
+        .checked_mul(delta)
+        .and_then(|n| n.checked_add(fractional))
+        .and_then(|n| n.checked_add(rounded))
+        .ok_or(Error::Overflow)?;
+    if amount == 0 {
+        return Err(Error::BadPrice);
+    }
+    Ok(amount)
+}
+
+fn total_due(env: &Env, delta: i128) -> Result<i128, Error> {
+    let mut total = 0_i128;
+    for row in ExitParity::executions(env.clone()).iter() {
+        total = total
+            .checked_add(entitlement(&row, delta)?)
+            .ok_or(Error::Overflow)?;
+    }
+    Ok(total)
 }
 
 #[contractimpl]
@@ -184,8 +225,11 @@ impl ExitParity {
         broker: Address,
         token: Address,
         case_id: String,
+        reviewer: Address,
     ) {
         if admin == broker
+            || reviewer == admin
+            || reviewer == broker
             || case_id.len() == 0
             || case_id.len() > 96
             || token == env.current_contract_address()
@@ -196,7 +240,9 @@ impl ExitParity {
             &env,
             &Summary {
                 admin,
+                attested_price: 0,
                 broker,
+                reviewer,
                 case_id,
                 corrected: 0,
                 liability: 0,
@@ -209,18 +255,43 @@ impl ExitParity {
         );
     }
 
+    /// A separate execution desk signs the full journal once, before the
+    /// broker's export. The journal must come from an independent source.
+    pub fn attest_book(env: Env, price: i128, orders: Vec<Order>) -> Result<(), Error> {
+        let mut state = Self::summary(env.clone());
+        state.reviewer.require_auth();
+        require_stage(&state, NEW)?;
+        if state.price != 0 {
+            return Err(Error::WrongStage);
+        }
+        if price <= 0 {
+            return Err(Error::BadPrice);
+        }
+        validate(&env, &orders)?;
+        env.storage().instance().set(&Key::Executions, &orders);
+        state.price = price;
+        save(&env, &state);
+        ExecutionsAttested {
+            case_id: state.case_id,
+            count: orders.len(),
+            price,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
     /// The broker signs the entire gross book, even though its net units are zero.
     pub fn propose(env: Env, price: i128, orders: Vec<Order>) -> Result<(), Error> {
         let mut state = Self::summary(env.clone());
         state.broker.require_auth();
         require_stage(&state, NEW)?;
-        if price <= 0 {
-            return Err(Error::BadPrice);
+        if state.price == 0 {
+            return Err(Error::WrongStage);
         }
-        validate(&env, &orders)?;
-        env.storage().instance().set(&Key::Orders, &orders);
+        if state.price != price || Self::executions(env.clone()) != orders {
+            return Err(Error::BookMismatch);
+        }
         state.stage = PROPOSED;
-        state.price = price;
         save(&env, &state);
         Proposed {
             count: orders.len(),
@@ -258,21 +329,51 @@ impl ExitParity {
         Ok(())
     }
 
-    /// One authorized upward correction. No new payees or payout file are accepted.
-    pub fn correct(env: Env, new_price: i128) -> Result<(), Error> {
+    /// Match the signed price record to the pre-bound case. Arithmetic is
+    /// checked before locking a revision to avoid stranding unfundable claims.
+    pub fn attest_price(env: Env, case_id: String, new_price: i128) -> Result<(), Error> {
+        let mut state = Self::summary(env.clone());
+        state.reviewer.require_auth();
+        require_stage(&state, LOCKED)?;
+        if state.attested_price != 0 {
+            return Err(Error::WrongStage);
+        }
+        if case_id != state.case_id {
+            return Err(Error::PriceMismatch);
+        }
+        if new_price <= state.price {
+            return Err(Error::BadPrice);
+        }
+        total_due(&env, new_price - state.price)?;
+        state.attested_price = new_price;
+        save(&env, &state);
+        PriceAttested {
+            case_id,
+            price: new_price,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Check a candidate against the price record even after settlement.
+    pub fn verify_price(env: Env, case_id: String, new_price: i128) -> Result<bool, Error> {
+        let state = Self::summary(env);
+        if new_price <= 0 || case_id != state.case_id || state.attested_price != new_price {
+            return Err(Error::PriceMismatch);
+        }
+        Ok(true)
+    }
+
+    /// The administrator countersigns the exact reviewed key and value.
+    pub fn correct(env: Env, case_id: String, new_price: i128) -> Result<(), Error> {
         let mut state = Self::summary(env.clone());
         state.admin.require_auth();
         require_stage(&state, LOCKED)?;
         if new_price <= state.price {
             return Err(Error::BadPrice);
         }
-        let delta = new_price - state.price;
-        let mut liability = 0_i128;
-        for row in Self::orders(env.clone()).iter() {
-            liability = liability
-                .checked_add(entitlement(&row, delta)?)
-                .ok_or(Error::Overflow)?;
-        }
+        Self::verify_price(env.clone(), case_id, new_price)?;
+        let liability = total_due(&env, new_price - state.price)?;
         state.corrected = new_price;
         state.liability = liability;
         state.stage = CORRECTED;
@@ -349,9 +450,16 @@ impl ExitParity {
     }
 
     pub fn orders(env: Env) -> Vec<Order> {
+        if Self::summary(env.clone()).stage == NEW {
+            return Vec::new(&env);
+        }
+        Self::executions(env)
+    }
+
+    pub fn executions(env: Env) -> Vec<Order> {
         env.storage()
             .instance()
-            .get(&Key::Orders)
+            .get(&Key::Executions)
             .unwrap_or_else(|| Vec::new(&env))
     }
 

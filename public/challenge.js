@@ -12,6 +12,14 @@ export const challenges = {
     'Redirect Bo’s payment',
     'Replace the broker seller’s approved destination with the sponsor account.',
   ],
+  wrong_date: [
+    'Use the next day’s price',
+    'Try the same revised price with the following day’s NAV date. The approved key must match.',
+  ],
+  wrong_price: [
+    'Change the approved price',
+    'Keep the date and revision but change 10.80 to 10.81 after independent approval.',
+  ],
   original: ['Restore original trades', 'Run the original unmodified file as a positive control.'],
   replay: ['Repeat Ada’s payment', 'Ask for the direct seller’s payment again after settlement.'],
 };
@@ -24,6 +32,14 @@ export function alter(orders, kind, sponsor) {
     if (kind === 'redirect' && o.side === 'sell') return [{ ...o, address: sponsor }];
     return [{ ...o }];
   });
+}
+
+// Encode from decimal digits, preserving the same bounds as the Testnet case.
+function fixed(value, precision) {
+  const [integer, fraction = ''] = String(value).split('.');
+  if (!/^[0-9]+$/.test(integer) || !/^[0-9]*$/.test(fraction) || fraction.length > precision)
+    throw Error('Invalid decimal in the recorded Testnet case.');
+  return BigInt(integer + fraction.padEnd(precision, '0'));
 }
 
 export async function challenge(
@@ -49,7 +65,7 @@ export async function challenge(
           id: o.id,
           recipient: o.address,
           sell: o.side === 'sell',
-          units: BigInt(o.units),
+          units: fixed(o.units, 5),
         },
         {
           type: {
@@ -64,10 +80,17 @@ export async function challenge(
     ),
   );
   const contract = new Contract(e.contract);
-  const op =
-    kind === 'replay'
-      ? contract.call('pay', val(rows.find((o) => o.address === e.accounts.ada).id, { type: 'u32' }))
-      : contract.call('verify', val(BigInt(Math.round(e.price * 1e7)), { type: 'i128' }), book);
+  const priceCheck = kind === 'wrong_date' || kind === 'wrong_price';
+  let op;
+  if (priceCheck) {
+    const key = kind === 'wrong_date' ? e.caseId.replace('02-23', '02-24') : e.caseId;
+    const revised = fixed(e.correctedPrice, 7) + (kind === 'wrong_price' ? 100_000n : 0n);
+    op = contract.call('verify_price', val(key, { type: 'string' }), val(revised, { type: 'i128' }));
+  } else if (kind === 'replay') {
+    op = contract.call('pay', val(rows.find((o) => o.address === e.accounts.ada).id, { type: 'u32' }));
+  } else {
+    op = contract.call('verify', val(fixed(e.price, 7), { type: 'i128' }), book);
+  }
   const transaction = new TransactionBuilder(new Account(e.accounts.admin, '0'), {
     fee: '10000',
     networkPassphrase: Networks.TESTNET,
@@ -98,21 +121,22 @@ export async function challenge(
     if (!result.results?.[0]?.xdr) throw Error('Missing simulation result.');
     accepted = scValToNative(xdr.ScVal.fromXdr(result.results[0].xdr, 'base64')) === true;
   }
-  const expected = kind === 'original' ? accepted : kind === 'replay' ? number === 11 : number === 6;
+  const errorCode = kind === 'replay' ? 11 : priceCheck ? 13 : 6;
+  const expected = kind === 'original' ? accepted : number === errorCode;
+  const errors = {
+    6: 'BookMismatch · #6',
+    11: 'AlreadyPaid · #11',
+    13: 'PriceMismatch · #13',
+  };
   return {
     ledger: result.latestLedger,
     expected,
     refused: !!number,
     number,
-    detail:
-      number === 6
-        ? 'BookMismatch · #6'
-        : number === 11
-          ? 'AlreadyPaid · #11'
-          : number
-            ? 'Contract error #' + number
-            : accepted
-              ? 'Original orders confirmed'
-              : 'Call returned without an error',
+    detail: number
+      ? errors[number] ?? 'Contract error #' + number
+      : accepted
+        ? 'Original orders confirmed'
+        : 'Call returned without an error',
   };
 }

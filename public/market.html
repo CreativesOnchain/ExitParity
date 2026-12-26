@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Evidence brief · ExitParity</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./research.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <a
+            href="./"
+            style="
+              color: inherit;
+              display: flex;
+              align-items: center;
+              gap: 9px;
+              text-decoration: none;
+            "
+            ><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 38" fill="#1845f8">
+              <path d="M0 16 10 3h32L32 16zm0 19 10-13h32L32 35z" />
+              <path fill="#0d2c9d" d="M0 16h17l-4 6h-3zm42 6H25l4-6h3z" />
+            </svg>
+
+            ExitParity</a
+          >
+        </div>
+        <nav>
+          <a href="#case">Case</a><a href="#test">Replay</a><a href="#fit">Operator fit</a
+          ><a href="#trial">Pilot</a><a href="./trial.html"><b>Operator trial ↗</b></a>
+        </nav>
+      </header>
+      <article id="case">
+        <div class="tag">
+          CreativesOnChain &nbsp; / &nbsp; Evidence brief &nbsp; / &nbsp; 26 Dec 2026
+        </div>
+        <h1>The broker nets to zero.<br />Who still needs paying?</h1>
+        <p class="lead">
+          When a fund corrects a price after a seller has left, the transfer agent needs to know
+          which customers were underpaid. A matching total can hide a missing seller or a payment to
+          the wrong person.
+        </p>
+        <div class="actions">
+          <a class="btn main" href="./trial.html">Start the operator trial →</a
+          ><a
+            class="btn"
+            href="https://creativesonchain.github.io/ExitParity/"
+            target="_blank"
+            rel="noopener"
+            >See the Testnet case ↗</a
+          ><a
+            class="btn"
+            href="https://github.com/CreativesOnchain/ExitParity/tree/main"
+            target="_blank"
+            rel="noopener"
+            >Inspect the code</a
+          >
+        </div>
+        <div class="cols">
+          <div>
+            <div class="big nums">0 units</div>
+            <h3>The fund sees no change</h3>
+            <p>
+              In the demo Bo sells 10,000 units. Chi buys 10,000 through the same broker. Switch
+              their roles and even the total owed stays the same. The contract checks the recipient
+              against orders approved before the correction.
+            </p>
+          </div>
+          <div>
+            <div class="big nums">300 THKD</div>
+            <h3>Bo’s shortfall in the demo</h3>
+            <p>
+              A price change from 10.77 to 10.80 leaves a difference of 0.03 on each unit. The
+              <a
+                href="https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=4"
+                >23 February 2016 price pair</a
+              >
+              is public. Bo, Chi, their trades and THKD are fictional. The
+              <a href="https://creativesonchain.github.io/ExitParity/#ledger"
+                >Testnet transactions</a
+              >
+              use test assets.
+            </p>
+          </div>
+        </div>
+        <div class="box">
+          <strong>What actually happened</strong>
+          <p>
+            The
+            <a
+              href="https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=3"
+              >Value Partners notice, pp. 3–4</a
+            >, reports that its administrator compensated affected redeeming investors in the hedged
+            class by approximately HKD 41,000 across the period. This was a real payment program.
+            Its individual orders and any zero-net broker case are unknown.
+          </p>
+        </div>
+        <p class="muted">
+          These sources establish a real operating task. The replay uses fictional investors. No
+          broker or transfer agent has yet provided a verified ExitParity trial result or purchase
+          commitment. No institution named here is presented as a partner.
+        </p>
+      </article>
+      <article id="work" class="page">
+        <div class="tag">01 &nbsp; / &nbsp; Why the handoff matters</div>
+        <h2>Where the records split</h2>
+        <p class="lead">
+          An omnibus account pools customers under one intermediary. The transfer agent may see only
+          the intermediary’s position. The distributor keeps the customer-level records.
+        </p>
+        <div class="cols">
+          <div>
+            <h3>Netting has obscured harm</h3>
+            <p>
+              The
+              <a href="https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5"
+                >SEC’s Calvert order, ¶20</a
+              >, found intermediary-level netting likely understated the effect of a valuation
+              error. Prices there were too high. The demo addresses underpaid sellers after prices
+              were too low.
+            </p>
+            <p>
+              The
+              <a href="https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=10"
+                >distribution terms, p. 10</a
+              >, sought activity for underlying accounts in qualifying omnibus arrangements and
+              allowed unique identifiers. They included a commitment to distribute payments and a
+              process for returning residual funds.
+            </p>
+          </div>
+          <div>
+            <h3>Someone has to finish the job</h3>
+            <p>
+              In March 2024
+              <a
+                href="https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV#page=1"
+                >BlackRock instructed nominee distributors</a
+              >
+              to pass compensation to the underlying clients. The notice supplies the prices in this
+              replay.
+            </p>
+            <p>
+              <a
+                href="https://www.esunbank.com/zh-tw/about/announcement/announcement?i=-AOxsfRTs0SnJytsGkR9Vg"
+                >E.SUN Bank’s 2026 notice</a
+              >
+              explains how it would credit customers for affected trades across eight funds,
+              including multiple postings. It also covers interest and existing holders. ExitParity
+              only demonstrates the seller shortfall.
+            </p>
+          </div>
+        </div>
+        <p>
+          <strong>What the regulator counts.</strong> Luxembourg’s CSSF recorded
+          <a href="https://www.cssf.lu/wp-content/uploads/CSSF_RA_2025_EN.pdf#page=77"
+            >239 NAV calculation error declarations in 2025</a
+          >
+          and
+          <a href="https://www.cssf.lu/wp-content/uploads/CSSF_RA_2025_EN.pdf#page=79"
+            >€5,807,815.93 in investor compensation</a
+          >
+          for that category. Footnote 20 flags unfinished cases. These figures cover a broader
+          population than broker netting and cannot establish software budgets, addressable volume
+          or a Stellar market share.
+        </p>
+        <p>
+          <a href="https://www.cssf.lu/wp-content/uploads/cssf24_856.pdf#page=38"
+            >CSSF 24/856, ¶¶120–122</a
+          >, addresses net flows, identifying ultimate beneficiaries and the information
+          intermediaries need for compensation. The circular applies in its own jurisdiction. It
+          does not require blockchain.
+        </p>
+        <h3 style="margin-top: 28px">Who could fund a fix?</h3>
+        <p>
+          A
+          <a
+            href="https://www.sec.gov/Archives/edgar/data/1521894/000119312514327495/d763346dex99m17.htm"
+            >GMO–VALIC service agreement, §3</a
+          >, provides for reimbursing qualifying manual corrections when automation cannot handle
+          the event. A
+          <a
+            href="https://www.sec.gov/Archives/edgar/data/794612/000119312525217272/d19134dex99h8.htm"
+            >Franklin Templeton–J.P. Morgan agreement, Appendix A</a
+          >, limits certain intermediary reprocessing claims to an aggregate $100,000 for one
+          qualifying error. These are contractual cost allocations. The actual spend and any budget
+          for ExitParity are unknown.
+        </p>
+        <p>
+          <strong>First buyer hypothesis.</strong> Approach the transfer agent’s operations lead or
+          the fund administrator responsible for closing exceptions across distributors. Pair that
+          lead with the broker’s reconciliation team. Identify the party paying for rework before
+          discussing pricing.
+        </p>
+      </article>
+      <article class="page" id="test">
+        <div class="tag">02 &nbsp; / &nbsp; Reproducible contract test</div>
+        <h2>One notice. 231 price rows.</h2>
+        <p>
+          <a href="https://github.com/CreativesOnchain/ExitParity/tree/main/validation"
+            >Reproduce the benchmark</a
+          >
+          · We replayed the
+          <a
+            href="https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV#page=2"
+            >BlackRock appendix</a
+          >
+          across 21 pricing dates, 11 share classes and five currencies in a local Soroban test
+          environment. Each case used a new instance of the
+          <a
+            href="https://github.com/CreativesOnchain/ExitParity/blob/main/contracts/exit-parity/src/lib.rs"
+            >published contract</a
+          >, mocked authorizations, a test asset and the same three invented orders. The balances
+          matched independent arithmetic for every row. These are scenarios from a single event.
+        </p>
+        <div class="box warn">
+          <strong>Same original price. Different answer.</strong>
+          <p>
+            On
+            <a
+              href="https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV#page=7"
+              >23 November</a
+            >
+            and
+            <a
+              href="https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV#page=8"
+              >24 November 2023</a
+            >, the class had the same original price of €96.45. Applying the next day’s correction
+            to the first date overpays the two fictional sellers by €20. The original release
+            accepted that substitution. In the new test, a separate reviewer signs €97.10 for the
+            23rd. The upgraded contract rejects both the wrong price on the 23rd and the wrong date
+            with the right price.
+          </p>
+        </div>
+        <div class="scroll">
+          <table aria-label="Date collision example">
+            <thead>
+              <tr>
+                <th>Pricing date</th>
+                <th>Original</th>
+                <th>Revised</th>
+                <th>Direct · 1,250</th>
+                <th>Broker seller · 750</th>
+                <th>Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>23 Nov</td>
+                <td>€96.45</td>
+                <td>€97.10</td>
+                <td>€812.50</td>
+                <td>€487.50</td>
+                <td>€1,300</td>
+              </tr>
+              <tr>
+                <td>24 Nov</td>
+                <td>€96.45</td>
+                <td>€97.11</td>
+                <td>€825.00</td>
+                <td>€495.00</td>
+                <td>€1,320</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">
+          ISIN LU0783530669. The 750-unit broker purchase offset the sale. The buyer received zero
+          and the reserve closed at zero. The figures are illustrative amounts in the class
+          currency. No fiat moved.
+        </p>
+        <p>
+          Across the appendix,
+          <strong>13 combinations of class, currency and original price</strong> had multiple
+          revised values, covering 28 rows. No evidence suggests that the administrator chose the
+          wrong price in any actual payment. The reviewer must independently match the source
+          version, class, currency and applicable pricing date before authorizing the new value.
+        </p>
+        <div class="skipprint" style="margin: 28px 0">
+          <h3>Inspect the 231 balances</h3>
+          <div class="bar">
+            <label
+              >Share class<select id="class">
+                <option value="">All classes</option>
+              </select></label
+            >
+            <label
+              >Pricing date<select id="day">
+                <option value="">All dates</option>
+              </select></label
+            >
+            <label><input type="checkbox" id="amb" /> Ambiguous prices only</label
+            ><button id="clear">Reset</button>
+          </div>
+          <div aria-live="polite" id="total" class="muted" style="margin-top: 16px"></div>
+          <div class="scroll" style="max-height: 350px" tabindex="0">
+            <table aria-label="Synthetic amounts in class currency">
+              <thead style="position: sticky; top: 0">
+                <tr>
+                  <th>Pricing date</th>
+                  <th>ISIN · CCY</th>
+                  <th>Original</th>
+                  <th>Revised</th>
+                  <th>Direct</th>
+                  <th>Broker seller</th>
+                  <th>Buyer</th>
+                  <th>PDF</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p class="muted">
+            Balances in the row currency. Prices and page references come from the notice. An
+            asterisk marks repeated original prices with different revisions. Use the page link to
+            check the source.
+          </p>
+        </div>
+        <p>
+          <strong>Independent arithmetic check.</strong> A
+          <a
+            href="https://www.selaw.com.tw/Chinese/RegulatoryInformationResult/Article?isIntegratedSearch=True&sysNumber=LW10861102"
+            >Taiwan industry association example, point 5</a
+          >, gives 100 units redeemed at 8 instead of 10. The test returned the stated difference of
+          200. Only this redemption comes from that worked example.
+        </p>
+        <p>
+          <strong>Limits of file checking.</strong> In a separate five-order test, the browser
+          checker caught a swapped recipient, a missing offsetting pair, a duplicate and a
+          conflicting book ID on each date and class. Removing the pair from the first three files
+          now fails against the separate execution journal. An omission common to all four remains
+          undetectable. <a href="./#reconcile">Try Shared omission</a>.
+        </p>
+      </article>
+      <article id="fit" class="page">
+        <div class="tag">03 &nbsp; / &nbsp; Operator fit</div>
+        <h2>Test the case against existing work</h2>
+        <p>
+          <a
+            href="https://helpcentre.trading212.com/hc/en-us/articles/40477589650333-What-happens-if-my-mutual-fund-transaction-is-corrected"
+            >Trading 212</a
+          >
+          describes fund corrections as rare and says it applies them automatically.
+          <a
+            href="https://files.dtcc.com/download/assets/nsccfeeguide/57df66d6369511f08aca526112f6cc5f#page=17"
+            >NSCC already prices Omni/SERV activity and position file exchange</a
+          >. Existing controls may cover this problem. Pilot only where a second party still has to
+          verify recipient, amount or delivery.
+        </p>
+        <div class="cols">
+          <div>
+            <h3>What a Stellar transfer agent sees</h3>
+            <p>
+              <a href="https://stellar.org/institutional-suite/issue/eursafo"
+                >Stellar lists Spiko Finance</a
+              >
+              as transfer agent and broker for eurSAFO. Its
+              <a
+                href="https://docs.spiko.io/embedded/distribute_with_your_license/with_omnibus_account/omnibus_account/"
+                >omnibus model</a
+              >
+              allows separate accounts and leaves customer mapping with the distributor. Its
+              <a href="https://docs.spiko.io/embedded/distributor_api_recipes/accounting/"
+                >accounting history</a
+              >
+              combines the accounts of the omnibus investor. This supports testing a handoff. It
+              does not imply Spiko loses records.
+            </p>
+          </div>
+          <div>
+            <h3>Who owns the final record</h3>
+            <p>
+              <a
+                href="https://www.sec.gov/Archives/edgar/data/1859001/000121465926013805/pea106113262497.htm"
+                >WisdomTree’s filing</a
+              >
+              describes an intermediary keeping customer subaccounts, generally behind a single
+              wallet. The transfer agent reconciles the omnibus position daily. Its official records
+              govern discrepancies. A Stellar receipt alone cannot confirm a broker posted cash to
+              the right client.
+            </p>
+          </div>
+        </div>
+        <h3>What we could test without an account</h3>
+        <p>
+          On 26 December 2026 we joined Spiko’s
+          <a href="https://public-api.spiko.io/v0/funds/">fund directory</a> to its
+          <a href="https://public-api.spiko.io/v0/share-classes">share-class directory</a> by fund
+          ID using the
+          <a href="https://docs.spiko.io/developers/public_api/getting_started/">public API</a>. Of
+          14 classes across five funds, 11 listed Stellar in their token networks. All 14 specified
+          six price decimals and five share decimals. These are configurations, with no evidence
+          here about balances or usage.
+        </p>
+        <div class="box">
+          <strong>Fractional orders and the pricing date</strong>
+          <p>
+            ExitParity accepted 1.123456 as the original price. The previous version rejected
+            10,000.00001 units. The current checker accepts the full quantity and rejects excess
+            precision. In the <a href="./#ledger">Testnet receipts</a>, Ada redeems 10,000.125 units
+            and receives a 300.00375 THKD correction. Claims round once per seller to the nearest
+            0.0000001 THKD, ties up. A fund would need to approve its own rounding policy.
+          </p>
+          <p>
+            The directory also reported two pricing methods.
+            <a href="https://docs.spiko.io/embedded/distributor_api_recipes/order_lifecycle/"
+              >Spiko explains</a
+            >
+            how a Monday execution for one fund can use Sunday’s NAV calculated on Friday. A generic
+            execution date is insufficient. The reviewer now commits the applicable NAV date and
+            revision in the case key and signs the corrected value separately. The demo enforces
+            agreement between signers. It cannot verify that both read the original source
+            correctly.
+          </p>
+        </div>
+        <p class="muted">
+          Public data only. No live distributor integration, operational customer records,
+          production authorizations or mainnet assets were used. Existing limits include a single
+          upward revision, one broker, a direct seller, matched broker quantities, distinct
+          recipients and 3 to 16 orders with up to five share decimals.
+        </p>
+      </article>
+      <article id="trial" class="page">
+        <div class="tag">04 &nbsp; / &nbsp; A pilot that can fail</div>
+        <h2>Ask for a decision on one case</h2>
+        <p><a class="btn main" href="./trial.html">Start eight fictional reviews →</a></p>
+        <p class="lead">
+          Give a broker and a transfer agent the same fictional trades. Ask each to mark which
+          seller to pay, what to hold, and what proof would close the case.
+        </p>
+        <ol>
+          <li>
+            <strong>Establish the baseline first.</strong> Ask who handled their last correction,
+            which controls caught errors, whether a former customer could be paid, who paid for
+            rework and how exceptions were closed. Accept “fully automated” or “never occurs.”
+          </li>
+          <li>
+            <strong>Run an unseen case.</strong> Compare normal review against the
+            <a href="https://creativesonchain.github.io/ExitParity/#reconcile">file checker</a> on
+            different fictional orders. Include a clean case, a balanced omission, a wrong
+            recipient, and an error common to all files. Count wrong releases, unnecessary holds,
+            missed sellers and review time separately.
+          </li>
+          <li>
+            <strong>Challenge the price.</strong> Supply both November prices. Ask for the approved
+            pricing date, class, currency and source version. Then ask how an unavailable recipient,
+            interest or a closed account changes approval.
+          </li>
+          <li>
+            <strong>Seek a concrete next step.</strong> Ask the operator to author one fresh
+            fictional case and agree who will compare it with the current process and when. If
+            existing controls handle everything with less effort, record that result.
+          </li>
+        </ol>
+        <p>
+          <strong>What Stellar adds.</strong> The broker and agent must match a reviewer’s
+          independently signed journal before correction. A funded contract can refuse a substituted
+          payee, reject a second payment and retain the unpaid balance if delivery fails. The public
+          demo controls its own identities. A production buyer would still need approved private
+          records and an independent link between each payee and the final payment destination.
+        </p>
+        <p>
+          <strong>What would change the verdict.</strong> A verified operator using the tool and
+          requesting a second test is meaningful product evidence. A pilot with a responsible owner,
+          agreed scope and review date is stronger. General approval, source citations, test counts
+          and outreach alone cannot establish intent to adopt.
+        </p>
+        <div class="actions">
+          <a class="btn main" href="https://creativesonchain.github.io/ExitParity/#reconcile"
+            >Check fictional orders ↗</a
+          ><a class="btn" href="https://creativesonchain.github.io/ExitParity/#ledger"
+            >Inspect Testnet receipts ↗</a
+          >
+        </div>
+      </article>
+      <footer>
+        <span>ExitParity &nbsp; / &nbsp; CreativesOnChain</span
+        ><a href="https://github.com/CreativesOnchain/ExitParity/tree/main">ExitParity on GitHub</a>
+      </footer>
+    </main>
+    <script type="module" src="./market.js"></script>
+  </body>
+</html>

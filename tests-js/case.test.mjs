@@ -43,7 +43,34 @@ test('simulation encodes a real Soroban call on Testnet and treats an unexpected
     /503/,
   );
 });
-test('original Wasm and 14 captured transaction envelopes reconcile with payment events', () => {
+test('live challenges use five-decimal shares and distinguish wrong-day and wrong-price XDR', async () => {
+  for (const [kind, expected, code] of [
+    ['wrong_date', ['EP/FUND/A-HKD/2016-02-24/R1', 108_000_000n], 13],
+    ['wrong_price', [manifest.caseId, 108_100_000n], 13],
+    ['swap', null, 6],
+  ]) {
+    const transport = async (url, { body }) => {
+      const params = JSON.parse(body).params;
+      const tx = sdk.TransactionBuilder.fromXDR(params.transaction, sdk.Networks.TESTNET);
+      const f = tx.operations[0].func.value;
+      assert.equal(tx.signatures.length, 0);
+      assert.equal(f.functionName.toString(), expected ? 'verify_price' : 'verify');
+      const args = f.args.map((arg) => sdk.scValToNative(arg));
+      if (expected) assert.deepEqual(args, expected);
+      else {
+        assert.equal(args[0], 107_700_000n);
+        assert.deepEqual(args[1].map((row) => row.units), [
+          1_000_012_500n,
+          1_000_000_000n,
+          1_000_000_000n,
+        ]);
+      }
+      return Response.json({ result: { latestLedger: 42, error: 'Error(Contract, #' + code + ')' } });
+    };
+    assert.equal((await challenge(manifest, kind, { sdk, transport })).expected, true);
+  }
+});
+test('original Wasm and 16 captured transaction envelopes reconcile with payment events', () => {
   const wasm = readFileSync(file('artifacts/exit_parity.wasm'));
   assert.equal(createHash('sha256').update(wasm).digest('hex'), manifest.wasmHash);
   const result = execFileSync(
@@ -57,20 +84,21 @@ test('original Wasm and 14 captured transaction envelopes reconcile with payment
     ],
     { cwd: file('.'), encoding: 'utf8' },
   );
-  assert.match(result, /14 successful receipts/);
+  assert.match(result, /16 successful receipts/);
 });
 test('recording preserves open debt until a new THKD trustline and never pays the buyer', () => {
   const at = (s) => manifest.snapshots.find((r) => r.stage === s);
   assert.deepEqual(
     [at('fund').reserve, at('ada').reserve, at('block').reserve, at('retry').reserve],
-    [600, 300, 300, 0],
+    [600.00375, 300, 300, 0],
   );
   assert.equal(at('block').boTrustline, false);
   assert.equal(at('retry').boTrustline, true);
-  assert.equal(at('complete').paid, 600);
+  assert.equal(at('complete').paid, 600.00375);
   for (const s of manifest.snapshots) {
     assert.equal(s.chiTHKD, 0);
     assert.equal(s.brokerFUND, 10000);
-    if (s.contractStage >= 4) assert.equal(s.paid + s.reserve, 600);
+    if (s.contractStage >= 4)
+      assert.equal(Math.round(s.paid * 1e7) + Math.round(s.reserve * 1e7), 6_000_037_500);
   }
 });

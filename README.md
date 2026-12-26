@@ -2,7 +2,7 @@
 
 **The broker reported zero net shares. Bo was still owed 300 THKD.**
 
-[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the demo](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Check a sample broker file](https://creativesonchain.github.io/ExitParity/#reconcile) · [Inspect transactions](https://creativesonchain.github.io/ExitParity/#ledger)
+[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the demo](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Check a sample broker file](https://creativesonchain.github.io/ExitParity/#reconcile) · [Inspect transactions](https://creativesonchain.github.io/ExitParity/#ledger) · [Market evidence](https://creativesonchain.github.io/ExitParity/market.html) · [Operator trial](https://creativesonchain.github.io/ExitParity/trial.html)
 
 A fund’s transfer agent needs to compensate investors who sold at the wrong price, including people who have left. Bo sold 10,000 units and Chi bought 10,000 through the same broker. The fund sees zero change. Without individual trades, the agent cannot tell who to pay.
 
@@ -16,27 +16,28 @@ Open the **[live case](https://creativesonchain.github.io/ExitParity/)** and cho
 
 | Testnet case | Approved orders | Swapped roles |
 | --- | ---: | ---: |
-| Ada · direct seller | 300 THKD | 300 THKD |
+| Ada · fractional direct sale | 300.00375 THKD | 300.00375 THKD |
 | Bo · broker seller | **300 THKD** | 0 THKD |
 | Chi · broker buyer | 0 THKD | **300 THKD** |
 | Broker net | 0 units | 0 units |
-| Total due | 600 THKD | 600 THKD |
+| Total due | 600.00375 THKD | 600.00375 THKD |
 | Contract response | Accepted | `BookMismatch #6` |
 
-The swapped file is a test input. Only Ada and Bo were paid. The broker signs the orders, the transfer agent accepts the same record, and a sponsor funds the entire correction. Anyone can trigger payment by order ID. The destination stays fixed.
+The swapped file is a test input. Only Ada and Bo were paid. A reviewer signs the execution journal. The broker and transfer agent must agree on those orders before the price correction. The reviewer attests the class, currency, NAV date, revision and price. The administrator must match that attestation. A sponsor funds the entire correction and anyone can relay payment by order ID to the original recipient.
 
-[Deployed contract](https://stellar.expert/explorer/testnet/contract/CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M) · [Ada’s payment](https://stellar.expert/explorer/testnet/tx/d6238489bf99a5e15f562618d37d1079c0797486f169487f4bdb9494335c0712) · [Bo’s payment](https://stellar.expert/explorer/testnet/tx/626969b658a05d7fb509eb815aa44b4bd553ce74c7610160cc1c5d5dcf90a31e) · [Evidence JSON](public/evidence.json) · [Contract design](docs/contract.md)
+[Deployed contract](https://stellar.expert/explorer/testnet/contract/CD66YU2XOVDZOCCWXXUEZAIUWEMOAW4DYGHOYP6BCTH7DJMOO4SH6NBY) · [Ada’s payment](https://stellar.expert/explorer/testnet/tx/66e47cab90fb30615867940dc4de885387c0373a6fb28779d01d0f957cb59bd4) · [Bo’s payment](https://stellar.expert/explorer/testnet/tx/e7c1d0ea62d17257e0ec1c742bbe47c6ab0aa8adf5189e67ee06981f47545a1d) · [Evidence JSON](public/evidence.json) · [Contract design](docs/contract.md)
 
 ## Review in 90 seconds
 
 1. **Settlement** opens with Bo’s payment. The browser checks the case automatically. Select the status under the amount for all six checks. Choose **View breakdown → Bo Chen → Open payment receipt** to inspect the actual payment. **Replay case** steps through nine recorded states, including the temporary trustline failure.
-2. **[Challenge](https://creativesonchain.github.io/ExitParity/#lab)** lets you change the records, redirect the recipient or repeat a paid claim. Select **Run on Testnet**. Repeating Ada’s claim returns `AlreadyPaid #11`. These read-only simulations move no funds.
-3. **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)** opens a separate five-order rehearsal. Removing an offsetting pair passes the zero-net check but fails the gross totals. Swapping two roles passes both totals and fails the individual comparison. Edit the fictional CSVs locally. This tool compares files, cannot establish their authenticity and never feeds the Testnet runner.
-4. **[Transactions](https://creativesonchain.github.io/ExitParity/#ledger)** shows the 14 confirmed transactions and the eight recorded rejection simulations separately. **Export evidence** downloads the selected run. The verifier checks historical inputs and snapshot consistency. Historical rejection outcomes are recorded observations.
+2. **[Challenge](https://creativesonchain.github.io/ExitParity/#lab)** tests a wrong date and a substituted price against the signed revision. Both return `PriceMismatch #13`. You can also swap two traders, redirect a payment, omit a pair, repeat a paid claim or restore the original orders. Read-only simulations move no funds.
+3. **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Select **Shared omission**. The submitted orders, totals and reference all agree. The independent execution journal catches two missing orders. **Fractional shares** shows 10,000.00001 shares at a six-place price. No editable file is uploaded or signed.
+4. **[Ledger](https://creativesonchain.github.io/ExitParity/#ledger)** shows 16 confirmed transactions and 11 recorded simulated refusals separately. Export the public record from the breakdown. The historical refusals can be reproduced at their original stages in a new run.
+5. **[Evidence](https://creativesonchain.github.io/ExitParity/market.html)** links to the original notices and agreements. Explore all 231 price observations, then try the [operator study](https://creativesonchain.github.io/ExitParity/trial.html) with eight fictional decisions.
 
 ## Make your own deployment
 
-Choose **New run → Run all stages**. Keep the tab open for about two minutes. Choose **Open completed run** for a fresh verification, then export the receipts before closing the tab. No sign-in, extension or personal wallet is required.
+Choose **New run → Run all stages**. Keep the tab open for a few minutes. Choose **Open completed run** for a fresh verification, then export the receipts before closing the tab. No sign-in, extension or personal wallet is required.
 
 <details>
 <summary>Testnet availability, keys and recovery</summary>
@@ -63,21 +64,21 @@ The [Value Partners notice, appendix p. 4](https://www.dbs.com.hk/iwov-resources
 
 | Investor | Original instruction | Visible to the fund | Actual correction |
 | --- | --- | --- | ---: |
-| Ada Cole | Direct full exit of 10,000 | 10,000 units returned to issuer | 300 THKD |
+| Ada Cole | Direct full exit of 10,000.125 | 10,000.125 units returned to issuer | 300.00375 THKD |
 | Bo Chen | Broker full exit of 10,000 | Offsets Chi’s buy | 300 THKD |
 | Chi Lau | Broker purchase of 10,000 | Broker net change is zero | 0 THKD |
 
-Each seller initially receives 10,000 × 10.77 = 107,700 in the scenario. The administrator approves 10.80. A separate sponsor locks exactly 600. The two corrections are both 10,000 × 0.03 = 300. The contract uses integer units and seven-decimal fixed-point prices. It takes a price for the correction and an order ID for each payment. It accepts no new destination on a payment call.
+Ada redeems for 107,701.34625 THKD. Bo’s original 107,700 is on the fictional broker ledger. After the price changes from 10.77 to 10.80, the sponsor deposits exactly 600.00375. Shares use 100,000 atoms per unit and prices use 10,000,000 atoms per token. The contract multiplies each seller’s quantity by the price difference and rounds once to the nearest payment atom, with ties up. A seller rounding to zero blocks the revision. No payout call accepts a new destination.
 
 Ada’s original redemption and cash transfer are atomic operations in one Stellar transaction. Bo’s original proceeds are on the synthetic broker subledger. His first onchain THKD is the 300 correction. All three individual trades are signed into the contract as one proposed record. Every signer has a distinct key. The demo controls all of them to make a repeatable test possible.
 
 | Checkpoint | Paid | Owed | Escrow balance | What was tested |
 | --- | ---: | ---: | ---: | --- |
-| Correction approved | 0 | 600 | 0 | Reject 599 of funding |
-| Funded | 0 | 600 | 600 | Reject payment to Chi |
-| Ada paid | 300 | 300 | 300 | Independent settlement |
-| Bo lacks trustline | 300 | 300 | 300 | Failed simulation leaves his claim open |
-| Bo restores trustline and receives payment | 600 | 0 | 0 | Duplicate refused |
+| Correction approved | 0 | 600.00375 | 0 | Reject 599 of funding |
+| Funded | 0 | 600.00375 | 600.00375 | Reject payment to Chi |
+| Ada paid | 300.00375 | 300 | 300 | Independent settlement |
+| Bo lacks trustline | 300.00375 | 300 | 300 | Failed simulation leaves his claim open |
+| Bo restores trustline and receives payment | 600.00375 | 0 | 0 | Duplicate refused |
 
 ## Run a new case locally
 
@@ -88,7 +89,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
 
-Choose **New run** and either advance stage by stage or run the whole case. Expect around two minutes depending on RPC, Friendbot and ledger timing. After completion choose **Open completed run**, then verify that deployment. **Return to published case** restores the original view. The server accepts only loopback connections. Keep it private. A deployment and public Testnet transactions occur when running the interactive workflow.
+Choose **New run** and either advance stage by stage or run the whole case. Expect a few minutes depending on RPC, Friendbot and ledger timing. After completion choose **Open completed run**, then verify that deployment. **Return to published case** restores the original view. The server accepts only loopback connections. Keep it private. A deployment and public Testnet transactions occur when running the interactive workflow.
 
 For unattended reproduction or an independent audit, run these from the repository root.
 
@@ -111,6 +112,8 @@ The first command creates or resumes a local case. The second checks that new ru
 Rust 1.89.0, Soroban SDK 25.3.0 and the committed Cargo lockfile were used for the published build. No Stellar CLI is needed. The official JS SDK handles deployment and XDR.
 
 ```sh
+node validation/check.mjs
+node validation/catalogue.mjs
 rustup target add wasm32v1-none
 cargo test --workspace --locked
 cargo build --target wasm32v1-none --release --locked
@@ -122,7 +125,7 @@ The last command builds the portable, offline-readable review page. The [GitHub 
 
 | Component | Location |
 | --- | --- |
-| Soroban state machine and 10 Rust tests | [Contract](contracts/exit-parity/src/lib.rs) · [Tests](contracts/exit-parity/src/test.rs) |
+| Soroban state machine and 17 Rust tests | [Contract](contracts/exit-parity/src/lib.rs) · [Unit tests](contracts/exit-parity/src/test.rs) · [Historical tests](contracts/exit-parity/tests/external_prices.rs) |
 | Signing, deploy and replay | [Runner](scripts/testnet.mjs) · [Stellar helpers](scripts/stellar.mjs) |
 | Independent transaction and current state checks | [CLI verifier](scripts/verify.mjs) · [Browser verifier](public/live.js) |
 | Interactive challenges, reconciliation and local server | [File comparison](public/reconcile.js) · [Challenges](public/challenge.js) · [Server](server.mjs) |
@@ -131,13 +134,13 @@ The last command builds the portable, offline-readable review page. The [GitHub 
 Deployed contract ID
 
 ```text
-CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M
+CD66YU2XOVDZOCCWXXUEZAIUWEMOAW4DYGHOYP6BCTH7DJMOO4SH6NBY
 ```
 
 Bundled WebAssembly SHA-256
 
 ```text
-d73d63c4f2ce314f4b353ea4f64fba0eaa1e4a06767d9e1444f4510f1bbc8111
+c0bccf89a27649c41f774764b3cae76964d542ff055070398e65188344098f8b
 ```
 
 ## Why Stellar
@@ -146,11 +149,13 @@ The [Full Orbit brief](https://www.risein.com/programs/stellar-hacks-full-orbit)
 
 In our case, the original redemption uses classic Stellar operations. The [Stellar Asset Contract](https://developers.stellar.org/docs/tokens/anatomy-of-an-asset) lets the Soroban contract hold and pay the same issued THKD asset the accounts already use. A broker and transfer agent can check the same reserve, approvals and transfer events. The missing trustline demonstrates an actual delivery constraint. The broker still has to supply the customer records.
 
-## Who would use this
+## Market evidence and operator study
 
-The first user would be a transfer agent handling a corrected price for a tokenized fund distributed through an omnibus broker. The broker needs to supply individual, dated orders and an independently generated control report. The agent needs to match those records before any correction. A sponsor must be able to fund the resulting obligations. Without that cooperation the workflow stops.
+A transfer agent has to reconcile an approved revision with the broker who holds individual trades. [Value Partners](https://www.dbs.com.hk/iwov-resources/pdf/investments/fundshareholders/ea10-Value-026-en.pdf#page=3) reports about HKD 41,000 paid to affected redeeming investors over the period behind the demo’s price pair. [BlackRock](https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV) instructed nominees to pass compensation to clients. The [GMO and VALIC agreement, §3](https://www.sec.gov/Archives/edgar/data/1521894/000119312514327495/d763346dex99m17.htm) allocates qualifying manual reprocessing costs. [Trading 212](https://helpcentre.trading212.com/hc/en-us/articles/40477589650333-What-happens-if-my-mutual-fund-transaction-is-corrected) already automates corrections and calls them rare. Whether a second control saves an operator work remains an open question.
 
-A useful pilot would replay one de-identified class and date alongside the existing process, without moving customer money. Measure seller omissions found, disagreements between files, minutes to reconcile, and unresolved destinations. Stop if the parties cannot provide a reliable independent order record or an acceptable privacy model. No operator pilot or adoption is claimed.
+**[Reproducible benchmark](validation/README.md)** · The [published appendix](https://www.cnmv.es/webservices/verdocumento/ver?e=ffH3VuEGTwKvlnX8OMS12rojc5caDaczWitwUsYwRmRQSRh0dt1K2vXNhAR3mLSV#page=2) supplied 231 prices from one event across 11 classes and 21 dates. We used fictional trades and mocked authorizations in native Soroban tests. All 231 seller allocations matched. The old contract accepted a mismatched price that added €20 to one fictional case. The current test refuses both the wrong day and the substituted value. The [dated Spiko catalogue](validation/catalogue.json) records the share and price precision behind the fractional examples. These are technical checks. No institution has endorsed or trialled the product to our knowledge.
+
+**[Eight operator tasks](https://creativesonchain.github.io/ExitParity/trial.html)** · Compare four unaided and four assisted reviews of different fictional orders in random block order. Identify the sellers and the discrepancy. Results show false matches, unnecessary holds, missed sellers and median review times. The user can inspect, edit and export a text response locally. No telemetry or automatic feedback submission. These small tasks cannot establish time savings against an actual broker system. A useful next test is a practitioner-authored fictional case with a predeclared expected result and an independent control report.
 
 ## Why this workflow matters
 
@@ -160,11 +165,11 @@ Ordinary record exchanges can already reveal gross activity. [NAV Desk](https://
 
 ## Trust and scope
 
-- The administrator supplies the corrected price and preapproved recipients. Neither the chain nor the UI discovers a trade hidden before the first signed proposal. A zero net report alone is insufficient. The contract rejects a book lacking either broker side. It cannot prove that every customer was included.
+- The case key binds an agreed share class, currency, NAV date and revision. It is a signed identifier, not a calendar oracle. The reviewer must independently source the execution journal and price. An omission in all four records or a price that both authorized parties mistakenly accept is still possible. Testnet uses separate keys controlled by a single demo. No live broker or fund accountant is connected.
 - The single-case contract enforces one upward adjustment and one payment per eligible seller within that instance. A separate instance could duplicate a case. A production registrar would have to designate a canonical instance for each fund, share class and date.
-- This exercise assumes one order per recipient, whole shares, a zero-net broker, a single affected day, no fees or offsets, and individual payout wallets. No live broker feed, price oracle or legal eligibility engine is connected. Purchaser effects and fund-side compensation need separate review.
+- This exercise assumes one order per recipient, up to five fractional share places, a zero-net broker, a single affected day, no fees or offsets, and individual payout wallets. No live broker feed, price oracle or legal eligibility engine is connected. Purchaser effects and fund-side compensation need separate review.
 - The test record is public. Never load real customer trades. The design has no production privacy controls, sanctions adjudication, wallet recovery, appeal process or regulatory approval. A lost destination can leave money locked. Monitor storage lifetime and plan for archival recovery before extended use. This is unaudited Testnet software.
-- No Mainnet assets are used. No real-world payout is represented. The eight rejection cases are simulated at specific ledger states. In particular the temporary trustline failure was simulated before the real retry. Native tests independently exercise rollback.
+- No Mainnet assets are used. No real-world payout is represented. The eleven rejection cases are simulated at specific ledger states. In particular the temporary trustline failure was simulated before the real retry. Native tests independently exercise rollback.
 
 ## Credits
 

@@ -7,7 +7,7 @@ import { createRun } from '../public/browser-run.js';
 const asset = (name) => readFileSync(new URL('../public/' + name, import.meta.url));
 const example = JSON.parse(asset('evidence.json'));
 const decode = (xdr) => sdk.TransactionBuilder.fromXDR(xdr, sdk.Networks.TESTNET);
-const amount = (units) => BigInt(units) * 10_000_000n;
+const amount = (units) => BigInt(Math.round(units * 1e7));
 const reply = (result) => Response.json({ result });
 
 // Keep transaction construction, signing, hash lookup and the entire browser state
@@ -55,7 +55,9 @@ test('lost submission and confirmation responses recover both payments by hash',
     const s = step();
     if (params.authMode === 'enforce') return reply({ error: 'Error(Auth, InvalidAction)' });
     if (method === 'verify') return rows.length === 3 && rows[1].sell ? result(true) : error(6);
-    if (method === 'correct' && arg < 107700000n) return error(7);
+    if (method === 'propose' && rows.length < 3) return error(6);
+    if (method === 'correct' && rows < 107700000n) return error(7);
+    if (method === 'correct' && (String(arg) !== caseId || rows !== 108000000n)) return error(13);
     if (method === 'fund' && rows < amount(600)) return error(8);
     if (method === 'pay' && arg === 3) return error(10);
     if (method === 'pay' && s.stage === 'block') return error(13);
@@ -64,7 +66,7 @@ test('lost submission and confirmation responses recover both payments by hash',
       return result({
         recipient: run.getEvidence().orders[arg - 1].address,
         paid: payouts.includes(arg),
-        amount: amount(arg === 3 ? 0 : 300),
+        amount: amount([0, 300.00375, 300, 0][arg]),
       });
     if (method === 'balance') return result(amount(s.reserve));
     if (method === 'summary')
@@ -72,6 +74,8 @@ test('lost submission and confirmation responses recover both payments by hash',
         {
           admin: accounts.admin,
           broker: accounts.broker,
+          reviewer: accounts.reviewer,
+          attested_price: s.contractStage >= 3 ? 108000000n : 0n,
           token: assets.THKD.contract,
           case_id: caseId,
           stage: s.contractStage,
@@ -140,7 +144,7 @@ test('lost submission and confirmation responses recover both payments by hash',
   assert.ok(!run.getEvidence().transactions.some((tx) => tx.id === 'pay-bo'));
   assert.deepEqual(payouts, [1, 2]);
   const count = sent.length;
-  assert.equal(count, 14);
+  assert.equal(count, 16);
   assert.equal(new Set(sent).size, count);
   offline = false;
   const resumed = await run.advance();

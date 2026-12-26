@@ -1,11 +1,12 @@
-// Local rehearsal for one fund/class/day and one broker. These three inputs
+// Local rehearsal for one fund/class/day and one broker. These four inputs
 // model distinct records. Callers must obtain them independently in practice.
 // No signatures, RPC requests, browser storage, or customer data are required.
 
 const ORDER_HEADER = 'book,id,customer,route,side,units,nav';
 const CONTROL_HEADER = 'book,sales_count,buys_count,sales_units,buys_units,nav';
 const MAX_ROWS = 16;
-const MAX_UNITS = 999_999_999; // Even a sum of 16 rows stays an exact JS integer.
+const ATOMS = 100_000n;
+const MAX_UNITS = 999_999_999n;
 
 const original = [
   ORDER_HEADER,
@@ -16,18 +17,34 @@ const original = [
   'EP-001,5,Eli,broker,buy,4000,10.77',
 ];
 const approved = original.join('\n');
+const shortened = original.slice(0, -2).join('\n');
 // Intentionally independent of the incoming rows, never calculated from them.
 const controls = CONTROL_HEADER + '\nEP-001,2,2,14000,14000,10.77';
-const sample = (orders) => Object.freeze({ orders, controls, approved });
+// These are static fictional snapshots. Editing any one text area leaves the
+// other inputs untouched. No missing journal is inferred from the other files.
+const sample = (orders, changes = {}) =>
+  Object.freeze({ orders, controls, approved, executions: approved, ...changes });
+const fractional = approved
+  .replaceAll('10000', '10000.00001')
+  .replaceAll('10.77', '1.123456');
 
 export const reconciliationSamples = Object.freeze({
   clean: sample(approved),
-  missing: sample(original.slice(0, -2).join('\n')),
+  missing: sample(shortened),
+  shared: sample(shortened, {
+    controls: CONTROL_HEADER + '\nEP-001,1,1,10000,10000,10.77',
+    approved: shortened,
+  }),
+  fractional: sample(fractional, {
+    controls: CONTROL_HEADER + '\nEP-001,2,2,14000.00001,14000.00001,1.123456',
+    approved: fractional,
+    executions: fractional,
+  }),
   swap: sample(
     approved.replace('Bo,broker,sell', 'Bo,broker,buy').replace('Chi,broker,buy', 'Chi,broker,sell'),
   ),
   duplicate: sample(approved + '\n' + original[2]),
-  malformed: sample(approved.replace('sell,4000', 'sell,4.5')),
+  malformed: sample(approved.replace('sell,4000', 'sell,4.000001')),
 });
 
 // Strict CSV subset. Fields are single tokens with optional outer quotes.
@@ -54,6 +71,36 @@ function positive(text, max, label) {
   if (!/^[1-9]\d*$/.test(text) || Number(text) > max)
     throw Error(label + ' must be a whole number from 1 to ' + max + '.');
   return Number(text);
+}
+
+// Parse whole shares and their five-place fraction separately. Quantities
+// never pass through a binary floating-point representation for arithmetic.
+function shareAtoms(text, label, count = 1) {
+  const limit = BigInt(count) * MAX_UNITS;
+  if (!/^(0|[1-9]\d{0,10})(?:\.\d{1,5})?$/.test(text))
+    throw Error(label + ' must be a positive quantity with up to five decimal places.');
+  const [whole, fraction = ''] = text.split('.');
+  const value = BigInt(whole) * ATOMS + BigInt(fraction.padEnd(5, '0'));
+  if (value < BigInt(count) || value > limit * ATOMS)
+    throw Error(label + ' must allow 0.00001 to ' + MAX_UNITS + ' units per order.');
+  return value;
+}
+
+// Preserve the integer API for whole quantities. The largest aggregate is
+// under 16 billion whole shares. Fractional output stays exact decimal text.
+function shareValue(value) {
+  if (value % ATOMS === 0n) return Number(value / ATOMS);
+  const amount = value < 0n ? -value : value;
+  const fraction = String(amount % ATOMS).padStart(5, '0').replace(/0+$/, '');
+  return (value < 0n ? '-' : '') + String(amount / ATOMS) + '.' + fraction;
+}
+
+function unitTotals(sales, buys) {
+  return {
+    salesUnits: shareValue(sales),
+    buysUnits: shareValue(buys),
+    netUnits: shareValue(buys - sales),
+  };
 }
 
 function identifier(text, label) {
@@ -91,24 +138,20 @@ function readBook(csv, name) {
       throw Error(at + ' needs a valid route and trade side.');
     if (route === 'direct' && side !== 'sell')
       throw Error(at + ' is a direct purchase outside the full-exit policy.');
-    return { id, customer, route, side, units: positive(quantity, MAX_UNITS, at + ' units') };
+    return { id, customer, route, side, units: shareAtoms(quantity, at + ' units') };
   });
 
   const sales = rows.filter((row) => row.route === 'broker' && row.side === 'sell');
   const buys = rows.filter((row) => row.route === 'broker' && row.side === 'buy');
-  const total = (list) => list.reduce((sum, row) => sum + row.units, 0);
-  const salesUnits = total(sales);
-  const buysUnits = total(buys);
+  const total = (list) => list.reduce((sum, row) => sum + row.units, 0n);
   return {
-    rows,
+    rows: rows.map((row) => ({ ...row, units: shareValue(row.units) })),
     metrics: {
       book,
       nav,
       salesCount: sales.length,
       buysCount: buys.length,
-      salesUnits,
-      buysUnits,
-      netUnits: buysUnits - salesUnits,
+      ...unitTotals(total(sales), total(buys)),
     },
   };
 }
@@ -122,14 +165,12 @@ function readControls(csv) {
   const buysCount = positive(buys, MAX_ROWS, 'Purchase count');
   if (salesCount + buysCount >= MAX_ROWS)
     throw Error('The controls leave no room for a direct seller within the 16-row limit.');
-  const salesUnits = positive(sold, salesCount * MAX_UNITS, 'Units sold');
-  const buysUnits = positive(bought, buysCount * MAX_UNITS, 'Units bought');
-  if (salesUnits < salesCount || buysUnits < buysCount)
-    throw Error('The controls allow fewer than one unit per order.');
-  return { book, nav, salesCount, buysCount, salesUnits, buysUnits, netUnits: buysUnits - salesUnits };
+  const salesUnits = shareAtoms(sold, 'Units sold', salesCount);
+  const buysUnits = shareAtoms(bought, 'Units bought', buysCount);
+  return { book, nav, salesCount, buysCount, ...unitTotals(salesUnits, buysUnits) };
 }
 
-function compareRows(actual, reference) {
+function compareRows(actual, reference, source) {
   const differences = [];
   const byId = new Map(actual.map((row) => [row.id, row]));
   for (const locked of reference) {
@@ -146,13 +187,20 @@ function compareRows(actual, reference) {
     }
     byId.delete(locked.id);
   }
-  for (const id of byId.keys()) differences.push('Order ' + id + ' is absent from the reference.');
+  for (const id of byId.keys()) differences.push('Order ' + id + ' is absent from the ' + source + '.');
   if (!differences.length && actual.some((row, i) => row.id !== reference[i].id))
     differences.push('The rows are out of sequence. The contract compares the entire ordered book.');
   return differences;
 }
 
-export function reconcile(ordersCsv, controlsCsv, approvedCsv) {
+function compareBook(incoming, other, source) {
+  const differences = compareRows(incoming.rows, other.rows, source);
+  if (incoming.metrics.book !== other.metrics.book) differences.push('Book IDs differ.');
+  if (incoming.metrics.nav !== other.metrics.nav) differences.push('Original NAV values differ.');
+  return differences;
+}
+
+export function reconcile(ordersCsv, controlsCsv, approvedCsv, executionsCsv) {
   const issues = [];
   function parse(read) {
     try {
@@ -165,16 +213,18 @@ export function reconcile(ordersCsv, controlsCsv, approvedCsv) {
   const incoming = parse(() => readBook(ordersCsv, 'Incoming file'));
   const expected = parse(() => readControls(controlsCsv));
   const reference = parse(() => readBook(approvedCsv, 'Reference file'));
+  const journal = parse(() => readBook(executionsCsv, 'Execution journal'));
   const metrics = incoming?.metrics ?? null;
   const rows = incoming?.rows ?? [];
   const netZero = metrics?.netUnits === 0;
-  if (!incoming || !expected || !reference)
+  if (!incoming || !expected || !reference || !journal)
     return {
       ok: false,
       status: 'invalid',
       netZero,
       controlsMatch: false,
       bookMatch: false,
+      journalMatch: false,
       metrics,
       expected,
       issues,
@@ -197,11 +247,21 @@ export function reconcile(ordersCsv, controlsCsv, approvedCsv) {
   if (!netZero) issues.push('The broker book must net to zero for this correction policy.');
   if (!rows.some((row) => row.route === 'direct')) issues.push('A direct exit is required.');
   const controlsMatch = issues.length === 0;
-  const differences = compareRows(rows, reference.rows);
-  if (metrics.book !== reference.metrics.book) differences.push('Reference book ID differs.');
-  if (metrics.nav !== reference.metrics.nav) differences.push('Reference NAV differs.');
+  const differences = compareBook(incoming, reference, 'reference');
   const bookMatch = differences.length === 0;
-  const ok = controlsMatch && bookMatch;
-  const status = !controlsMatch ? 'controls_failed' : !bookMatch ? 'book_mismatch' : 'ready';
-  return { ok, status, netZero, controlsMatch, bookMatch, metrics, expected, issues, differences, rows };
+  const journalDifferences = compareBook(incoming, journal, 'journal');
+  const journalMatch = journalDifferences.length === 0;
+  for (const difference of journalDifferences) {
+    if (!differences.includes(difference))
+      differences.push('Execution journal · ' + difference);
+  }
+  const ok = controlsMatch && bookMatch && journalMatch;
+  let status = 'ready';
+  if (!controlsMatch) status = 'controls_failed';
+  else if (!bookMatch) status = 'book_mismatch';
+  else if (!journalMatch) status = 'journal_mismatch';
+  return {
+    ok, status, netZero, controlsMatch, bookMatch, journalMatch,
+    metrics, expected, issues, differences, rows,
+  };
 }

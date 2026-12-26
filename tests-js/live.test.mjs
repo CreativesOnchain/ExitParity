@@ -28,7 +28,7 @@ function serializeEntry(key, i) {
   }
   const line = new xdr.TrustLineEntry({
     ...obj.value,
-    balance: [108000n, 300n, 0n, 0n, 10000n, 0n][i] * 10000000n,
+    balance: [1_080_013_500_000n, 3_000_000_000n, 0n, 0n, 100_000_000_000n, 0n][i],
     limit: 1_000_000_000_000_000n,
     flags: 1,
     ext: xdr.TrustLineEntryExt.v0(),
@@ -36,7 +36,8 @@ function serializeEntry(key, i) {
   return { key, xdr: xdr.LedgerEntryData.trustline(line).toXdr('base64') };
 }
 
-function payout(to) {
+function payout(to, mode) {
+  const amount = to === accounts.ada ? 3_000_037_500n : 3_000_000_000n;
   return new xdr.ContractEvent({
     ext: xdr.ExtensionPoint.v0(),
     type: xdr.ContractEventType.contract,
@@ -48,35 +49,38 @@ function payout(to) {
           new Address(contract).toScVal(),
           new Address(to).toScVal(),
         ],
-        data: nativeToScVal(3_000_000_000n, { type: 'i128' }),
+        data: nativeToScVal(mode === 'short' ? amount - 1n : amount, { type: 'i128' }),
       }),
     ),
   }).toXdr('base64');
 }
-function view(transaction) {
+function view(transaction, mode) {
   const tx = TransactionBuilder.fromXDR(transaction, Networks.TESTNET);
   assert.equal(tx.signatures.length, 0);
   const method = tx.operations[0].func.value.functionName.toString();
-  assert.ok(['summary', 'orders'].includes(method));
+  assert.ok(['summary', 'orders', 'executions'].includes(method));
   const state = {
     stage: 5,
     case_id: fixture.caseId,
     admin: accounts.admin,
+    reviewer: accounts.reviewer,
+    attested_price: mode === 'price-conflict' ? 108100000n : 108000000n,
     broker: accounts.broker,
     token: assets.THKD.contract,
     price: 107700000n,
     corrected: 108000000n,
-    liability: 6000000000n,
-    paid: 6000000000n,
+    liability: 6_000_037_500n,
+    paid: 6_000_037_500n,
     reserved: 0n,
   };
   const orders = fixture.orders.map((o) => ({
     id: o.id,
     recipient: o.address,
-    units: 10000n,
+    units: o.id === 1 ? 1_000_012_500n : 1_000_000_000n,
     sell: o.side === 'sell',
     brokered: o.route === 'broker',
   }));
+  if (method === 'executions' && mode === 'journal-conflict') orders[0].units--;
   const typed = (obj) =>
     nativeToScVal(obj, {
       type: Object.fromEntries(
@@ -97,7 +101,7 @@ function view(transaction) {
         ]),
       ),
     });
-  return (method === 'orders' ? xdr.ScVal.scvVec(orders.map(typed)) : typed(state)).toXdr('base64');
+  return (method === 'summary' ? typed(state) : xdr.ScVal.scvVec(orders.map(typed))).toXdr('base64');
 }
 
 function envelope(id) {
@@ -131,7 +135,12 @@ function client(mode = '') {
                           asset_issuer: accounts.issuer,
                           from: contract,
                           to: recipient,
-                          amount: mode === 'archive-short' ? '299.9999999' : '300.0000000',
+                          amount:
+                            mode === 'archive-short'
+                              ? '299.9999999'
+                              : tx.id === 'pay-ada'
+                                ? '300.0037500'
+                                : '300.0000000',
                         },
                       ],
                     },
@@ -157,7 +166,7 @@ function client(mode = '') {
         protocolVersion: 30,
       };
     else if (method === 'getLedgerEntries') result = { entries: params.keys.map(serializeEntry) };
-    else if (method === 'simulateTransaction') result = { results: [{ xdr: view(params.transaction) }] };
+    else if (method === 'simulateTransaction') result = { results: [{ xdr: view(params.transaction, mode) }] };
     else if (method === 'getTransaction') {
       const tx = fixture.transactions.find((t) => t.hash === params.hash);
       const recipient =
@@ -177,7 +186,7 @@ function client(mode = '') {
                     ? 'accounts'
                     : tx.id,
               ),
-              events: { contractEventsXdr: [[payout(recipient)]] },
+              events: { contractEventsXdr: [[payout(recipient, mode)]] },
             };
     } else throw Error('Unexpected method ' + method);
     return { ok: true, json: async () => ({ result: { ...result, latestLedger: 123 } }) };
@@ -219,6 +228,16 @@ test('Archived receipts require the exact transfer, including the last stroop', 
   const short = await verifyLedger(fixture, { sdk, fetch: client('archive-short') });
   assert.equal(short.results.find((r) => r.id === 'payments').status, 'mismatch');
 });
+test('Reject a different execution journal, reviewer price or payout short by one stroop', async () => {
+  for (const [mode, id] of [
+    ['journal-conflict', 'settlement'],
+    ['price-conflict', 'settlement'],
+    ['short', 'payments'],
+  ]) {
+    const report = await verifyLedger(fixture, { sdk, fetch: client(mode) });
+    assert.equal(report.results.find((r) => r.id === id).status, 'mismatch', mode);
+  }
+});
 test('A transfer to Chi instead of Bo fails despite a successful transaction status', async () => {
   const report = await verifyLedger(fixture, { sdk, fetch: client('wrong-payee') });
   assert.equal(report.results.find((r) => r.id === 'payments').status, 'mismatch');
@@ -229,6 +248,12 @@ test('Replacing administrator approval with a broker proposal fails the receipt 
 });
 test('Detect tampered identities, prices, SDK asset IDs, duplicate hashes and Wasm', async () => {
   for (const [change, id] of [
+    [
+      (e) => {
+        e.orders[0].units = 10000;
+      },
+      'settlement',
+    ],
     [
       (e) => {
         e.orders[1].side = 'buy';
@@ -310,6 +335,20 @@ test('Refuse tampering with the recorded timeline and the exact negative test re
     },
     (e) => {
       e.checks[6].error = 'Error(Contract, #10)';
+    },
+    (e) => {
+      e.checks.find((c) => c.id === 'wrong_date').transaction =
+        e.checks.find((c) => c.id === 'wrong_price').transaction;
+    },
+    (e) => {
+      e.checks.find((c) => c.id === 'shared_omission').transaction =
+        e.checks.find((c) => c.id === 'omission').transaction;
+    },
+    (e) => {
+      e.accounts.reviewer = e.accounts.broker;
+    },
+    (e) => {
+      e.caseId = e.caseId.replace('/R1', '/R2');
     },
     (e) => {
       e.checks.length = 0;

@@ -65,6 +65,15 @@ assert.ok(
 );
 const e = JSON.parse(readFileSync(manifest, 'utf8'));
 const a = e.accounts;
+const ADA_PAYOUT = 3_000_037_500n;
+const TOTAL = ADA_PAYOUT + 300n * SCALE;
+const key = (value) => sdk.nativeToScVal(value, { type: 'string' });
+const atoms = (amount) => {
+  const [whole, fraction = ''] = String(amount).split('.');
+  assert.match(whole, /^\d+$/);
+  assert.match(fraction, /^\d{0,7}$/);
+  return BigInt(whole + fraction.padEnd(7, '0'));
+};
 const ids = [
   'accounts',
   'issue',
@@ -73,8 +82,10 @@ const ids = [
   'shares',
   'wasm',
   'deploy',
+  'attest_book',
   'propose',
   'accept',
+  'attest_price',
   'correct',
   'fund',
   'pay-ada',
@@ -84,7 +95,7 @@ const ids = [
 const capture = values.offline
   ? JSON.parse(readFileSync(values.offline, 'utf8'))
   : {
-      schema: 1,
+      schema: 2,
       network: NETWORK,
       contract: e.contract,
       capturedAt: new Date().toISOString(),
@@ -93,7 +104,8 @@ const capture = values.offline
 
 function reviewManifest() {
   checkReplay(e, sdk);
-  assert.equal(e.schema, 1);
+  assert.equal(e.schema, 2);
+  assert.equal(capture.schema, 2);
   assert.equal(e.network, 'testnet');
   assert.equal(e.rpc, RPC);
   assert.equal(capture.network, NETWORK);
@@ -113,12 +125,15 @@ function reviewManifest() {
     assert.equal(e.assets[code].issuer, a.issuer);
   }
   // These historical simulations are negative-test exhibits. They were not
-  // broadcast. Current-state replay of three of these tests follows below.
+  // broadcast. Additional checks against the current state follow below.
   const errors = {
+    shared_omission: 6,
     'wrong-signer': 'Error(Auth, InvalidAction)',
     swap: 6,
     omission: 6,
     'wrong-price': 7,
+    wrong_date: 13,
+    wrong_price: 13,
     underfund: 8,
     buyer: 10,
     blocked: 13,
@@ -140,16 +155,19 @@ function reviewManifest() {
     STAGES,
   );
   for (const [i, s] of e.snapshots.entries()) {
-    assert.equal(s.adaTHKD, i === 0 ? 0 : i < 5 ? 107700 : 108000);
+    assert.equal(s.adaTHKD, i === 0 ? 0 : i < 5 ? 107701.34625 : 108001.35);
     assert.equal(s.chiTHKD, 0);
     assert.equal(s.boTHKD, i < 7 ? 0 : 300);
     assert.equal(s.boTrustline, i >= 7);
-    assert.equal(s.adaFUND, i === 0 ? 10000 : 0);
+    assert.equal(s.adaFUND, i === 0 ? 10000.125 : 0);
     assert.equal(s.brokerFUND, 10000);
-    assert.equal(s.paid, i < 5 ? 0 : i < 7 ? 300 : 600);
-    assert.equal(s.owed, i < 3 ? 0 : 600 - s.paid);
+    assert.equal(atoms(s.paid), i < 5 ? 0n : i < 7 ? ADA_PAYOUT : TOTAL);
+    assert.equal(atoms(s.owed), i < 3 ? 0n : TOTAL - atoms(s.paid));
     assert.equal(s.reserve, i < 4 ? 0 : s.owed);
-    assert.equal(s.sponsorTHKD + s.reserve + s.adaTHKD + s.boTHKD, 108300);
+    assert.equal(
+      atoms(s.sponsorTHKD) + atoms(s.reserve) + atoms(s.adaTHKD) + atoms(s.boTHKD),
+      atoms(108301.35),
+    );
   }
   const artifact = resolve(root, 'artifacts/exit_parity.wasm');
   const file =
@@ -196,7 +214,7 @@ function leg(op, from, to, code, amount, defaultSource) {
   assert.equal(op.destination, to);
   assert.equal(op.asset.code, code);
   assert.equal(op.asset.issuer, a.issuer);
-  assert.equal(op.amount, amount + '.0000000');
+  assert.equal(atoms(op.amount), atoms(amount));
 }
 
 function checkTransfer(receipt, from, to, amount) {
@@ -209,7 +227,7 @@ function checkTransfer(receipt, from, to, amount) {
     v.topics.map((n) => scValToNative(n)),
     ['transfer', from, to, 'THKD:' + a.issuer],
   );
-  assert.equal(scValToNative(v.data), BigInt(amount) * SCALE);
+  assert.equal(scValToNative(v.data), atoms(amount));
 }
 
 function inspectReceipts(t) {
@@ -226,12 +244,12 @@ function inspectReceipts(t) {
   );
   assert.ok(t.accounts.ops.every((op) => op.type === 'createAccount'));
   assert.equal(t.issue.ops.length, 8);
-  leg(t.issue.ops[5], a.issuer, a.ada, 'FUND', 10000, t.issue.source);
+  leg(t.issue.ops[5], a.issuer, a.ada, 'FUND', 10000.125, t.issue.source);
   leg(t.issue.ops[6], a.issuer, a.broker, 'FUND', 10000, t.issue.source);
-  leg(t.issue.ops[7], a.issuer, a.sponsor, 'THKD', 108300, t.issue.source);
+  leg(t.issue.ops[7], a.issuer, a.sponsor, 'THKD', 108301.35, t.issue.source);
   assert.equal(t.redeem.ops.length, 2);
-  leg(t.redeem.ops[0], a.ada, a.issuer, 'FUND', 10000, t.redeem.source);
-  leg(t.redeem.ops[1], a.sponsor, a.ada, 'THKD', 107700, t.redeem.source);
+  leg(t.redeem.ops[0], a.ada, a.issuer, 'FUND', 10000.125, t.redeem.source);
+  leg(t.redeem.ops[1], a.sponsor, a.ada, 'THKD', 107701.34625, t.redeem.source);
   assert.equal(t.restore.source, a.bo);
   assert.equal(t.restore.ops[0].type, 'changeTrust');
   assert.equal(t.restore.ops[0].line.code, 'THKD');
@@ -248,14 +266,16 @@ function inspectReceipts(t) {
   assert.equal(Buffer.from(deployed.executable.wasmHash.value).toString('hex'), e.wasmHash);
   assert.deepEqual(
     deployed.constructorArgs.map((x) => scValToNative(x)),
-    [a.admin, a.broker, e.assets.THKD.contract, CASE],
+    [a.admin, a.broker, e.assets.THKD.contract, CASE, a.reviewer],
   );
   const book = scValToNative(orderVector(ordersFor(a)));
   const expected = {
+    attest_book: [a.reviewer, 'attest_book', [ORIGINAL, book]],
     propose: [a.broker, 'propose', [ORIGINAL, book]],
     accept: [a.admin, 'accept', [ORIGINAL, book]],
-    correct: [a.admin, 'correct', [CORRECTED]],
-    fund: [a.sponsor, 'fund', [a.sponsor, 600n * SCALE]],
+    attest_price: [a.reviewer, 'attest_price', [CASE, CORRECTED]],
+    correct: [a.admin, 'correct', [CASE, CORRECTED]],
+    fund: [a.sponsor, 'fund', [a.sponsor, TOTAL]],
     'pay-ada': [a.sponsor, 'pay', [1]],
     'pay-bo': [a.sponsor, 'pay', [2]],
   };
@@ -271,35 +291,41 @@ function inspectReceipts(t) {
       id,
     );
   }
-  checkTransfer(t.fund, a.sponsor, e.contract, 600);
-  checkTransfer(t['pay-ada'], e.contract, a.ada, 300);
+  checkTransfer(t.fund, a.sponsor, e.contract, 600.00375);
+  checkTransfer(t['pay-ada'], e.contract, a.ada, 300.00375);
   checkTransfer(t['pay-bo'], e.contract, a.bo, 300);
   console.log(
-    '14 successful receipts checked. Issuance, redemption, deployment, signed book and correction agree.',
+    '16 successful receipts checked. Issuance, redemption, signed books and reviewed price agree.',
   );
-  console.log('THKD transfers: 600 funded, 300 to Ada, 300 to Bo.');
+  console.log('600.00375 THKD funded, 300.00375 to Ada, 300 to Bo.');
 }
 
 async function verifyCurrent() {
-  const [summary, book, b, backing] = await Promise.all([
+  const [summary, book, executions, priceOK, b, backing] = await Promise.all([
     read(e, 'summary'),
     read(e, 'orders'),
+    read(e, 'executions'),
+    read(e, 'verify_price', key(CASE), money(CORRECTED)),
     balances(a),
     read({ ...e, contract: e.assets.THKD.contract }, 'balance', address(e.contract)),
   ]);
   assert.deepEqual(summary, {
     admin: a.admin,
+    reviewer: a.reviewer,
+    attested_price: CORRECTED,
     broker: a.broker,
     case_id: CASE,
     corrected: CORRECTED,
-    liability: 600n * SCALE,
-    paid: 600n * SCALE,
+    liability: TOTAL,
+    paid: TOTAL,
     price: ORIGINAL,
     reserved: 0n,
     stage: 5,
     token: e.assets.THKD.contract,
   });
   assert.deepEqual(book, scValToNative(orderVector(ordersFor(a))));
+  assert.deepEqual(executions, book);
+  assert.equal(priceOK, true);
   for (const field of Object.keys(b))
     if (field !== 'ledger') assert.equal(b[field], e.snapshots.at(-1)[field], field);
   assert.equal(backing, 0n);
@@ -309,7 +335,7 @@ async function verifyCurrent() {
     assert.deepEqual(claims[i], {
       recipient: row.address,
       paid: sold,
-      amount: sold ? 300n * SCALE : 0n,
+      amount: row.id === 1 ? ADA_PAYOUT : sold ? 300n * SCALE : 0n,
     });
   }
   const altered = e.orders.map((row) =>
@@ -318,6 +344,8 @@ async function verifyCurrent() {
   for (const [op, code] of [
     [call(e.contract, 'verify', money(ORIGINAL), orderVector(altered)), 6],
     [call(e.contract, 'verify', money(ORIGINAL), orderVector(e.orders.slice(0, 1))), 6],
+    [call(e.contract, 'verify_price', key(CASE.replace('02-23', '02-24')), money(CORRECTED)), 13],
+    [call(e.contract, 'verify_price', key(CASE), money(CORRECTED + 100_000n)), 13],
     [call(e.contract, 'pay', ident(2)), 11],
   ]) {
     const simulation = await simulate(await buildTx(a.sponsor, [op]));
@@ -327,7 +355,7 @@ async function verifyCurrent() {
     );
   }
   console.log(
-    'Live state verified. Both sellers paid, buyer excluded, zero reserve. Swapped, omitted and duplicate cases rejected again.',
+    'Live state verified. Both sellers paid, buyer excluded, zero reserve. Swaps, omissions, wrong dates, wrong approved prices and duplicate payments rejected.',
   );
   console.log(
     'Other historical simulations describe earlier stages. Reproduce them by starting a fresh Testnet run.',

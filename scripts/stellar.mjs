@@ -17,7 +17,7 @@ import assert from 'node:assert/strict';
 
 export const RPC = 'https://soroban-testnet.stellar.org';
 export const NETWORK = Networks.TESTNET;
-export const CASE = 'EP/FUND/A-HKD/2016-02-23';
+export const CASE = 'EP/FUND/A-HKD/2016-02-23/R1';
 export const SCALE = 10_000_000n;
 export const ORIGINAL = 107_700_000n;
 export const CORRECTED = 108_000_000n;
@@ -48,8 +48,15 @@ export function ordersFor(accounts) {
     address: accounts[who],
     route: i ? 'broker' : 'direct',
     side: i === 2 ? 'buy' : 'sell',
-    units: 10_000,
+    units: i === 0 ? 10_000.125 : 10_000,
   }));
+}
+
+function shareAtoms(units) {
+  const value = String(units);
+  if (!/^[0-9]+(?:\.[0-9]{1,5})?$/.test(value)) throw new Error('Invalid share precision');
+  const [whole, fraction = ''] = value.split('.');
+  return BigInt(whole) * 100000n + BigInt(fraction.padEnd(5, '0'));
 }
 
 export function orderVector(orders) {
@@ -61,7 +68,7 @@ export function orderVector(orders) {
           id: o.id,
           recipient: o.address,
           sell: o.side === 'sell',
-          units: BigInt(o.units),
+          units: shareAtoms(o.units),
         },
         {
           type: {

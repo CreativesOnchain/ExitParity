@@ -3,7 +3,12 @@
 const RPC = 'https://soroban-testnet.stellar.org';
 const HORIZON = 'https://horizon-testnet.stellar.org/transactions/';
 const SCALE = 10_000_000n;
-const PAYOUT = 300n * SCALE;
+// Gold values are independent of the runner. The book uses 5 decimal places
+// for shares, and THKD uses 7. Ada redeems 10,000.125 shares at 10.77.
+const CASE = 'EP/FUND/A-HKD/2016-02-23/R1';
+const QUANTITIES = [1_000_012_500n, 1_000_000_000n, 1_000_000_000n];
+const PAYOUT = { ada: 3_000_037_500n, bo: 300n * SCALE };
+const LIABILITY = PAYOUT.ada + PAYOUT.bo;
 const HASH = /^[0-9a-f]{64}$/i;
 const requiredReceipts = [
   'accounts',
@@ -13,8 +18,10 @@ const requiredReceipts = [
   'shares',
   'wasm',
   'deploy',
+  'attest_book',
   'propose',
   'accept',
+  'attest_price',
   'correct',
   'fund',
   'pay-ada',
@@ -53,11 +60,11 @@ function validateManifest(e, sdk) {
   const { accounts: a, assets, transactions: txs } = e;
   if (!a || !StrKey.isValidContract(e.contract ?? '') || !HASH.test(e.wasmHash))
     return 'Missing contract ID or Wasm digest.';
-  for (const key of ['issuer', 'admin', 'broker', 'sponsor', 'ada', 'bo', 'chi']) {
+  for (const key of ['issuer', 'admin', 'broker', 'reviewer', 'sponsor', 'ada', 'bo', 'chi']) {
     if (!StrKey.isValidEd25519PublicKey(a[key] ?? '')) return 'Missing account for ' + key + '.';
   }
-  if (new Set([a.ada, a.bo, a.chi]).size !== 3 || a.admin === a.broker)
-    return 'Expected three different customers and two independent signers.';
+  if (new Set([a.ada, a.bo, a.chi]).size !== 3 || new Set([a.admin, a.broker, a.reviewer]).size !== 3)
+    return 'Expected three different customers and three distinct signers.';
   for (const code of ['THKD', 'FUND']) {
     const asset = assets?.[code];
     if (
@@ -66,7 +73,7 @@ function validateManifest(e, sdk) {
     )
       return code + ' does not match the Testnet issuer.';
   }
-  if (e.caseId !== 'EP/FUND/A-HKD/2016-02-23') return 'Unexpected fund, class or valuation date.';
+  if (e.caseId !== CASE) return 'Unexpected class, currency, valuation date or revision.';
   if (e.price !== 10.77 || e.correctedPrice !== 10.8)
     return 'Price pair differs from the published example.';
   if (
@@ -91,18 +98,20 @@ function compareBook(e, orders) {
   ];
   requireMatch(orders.length === 3 && e.orders?.length === 3, 'Expected all three original orders.');
   for (const [account, sell, brokered, name, id] of routes) {
-    const stored = orders.find((order) => order.recipient === account);
-    const saved = e.orders.find((order) => order.address === account);
+    const stored = orders[id - 1];
+    const saved = e.orders[id - 1];
     requireMatch(
       stored &&
         saved &&
+        stored.recipient === account &&
+        saved.address === account &&
         saved.id === id &&
         saved.name === name &&
         stored.sell === sell &&
         stored.brokered === brokered &&
         stored.id === saved.id &&
-        stored.units === 10_000n &&
-        saved.units === 10_000 &&
+        stored.units === QUANTITIES[id - 1] &&
+        saved.units === (id === 1 ? 10_000.125 : 10_000) &&
         saved.side === (sell ? 'sell' : 'buy') &&
         saved.route === (brokered ? 'broker' : 'direct'),
       'A customer, order, amount or side differs from the original book.',
@@ -115,10 +124,11 @@ function compareBook(e, orders) {
 export function checkReplay(e, sdk) {
   const { TransactionBuilder, Networks, Address, scValToNative } = sdk;
   const a = e.accounts;
-  requireMatch(e.schema === 1 && e.rpc === RPC, 'Unexpected evidence format or network endpoint.');
+  requireMatch(e.schema === 2 && e.rpc === RPC, 'Unexpected evidence format or network endpoint.');
+  requireMatch(e.caseId === CASE, 'Unexpected source key for corrected NAV.');
   requireMatch(
-    new Set([a.issuer, a.admin, a.broker, a.sponsor, a.ada, a.bo, a.chi]).size === 7,
-    'The demonstration requires seven distinct Testnet identities.',
+    new Set([a.issuer, a.admin, a.broker, a.reviewer, a.sponsor, a.ada, a.bo, a.chi]).size === 8,
+    'The demonstration requires eight distinct Testnet identities.',
   );
   const tx = e.transactions;
   requireMatch(
@@ -133,22 +143,23 @@ export function checkReplay(e, sdk) {
     'Unexpected receipt order, count or ledger.',
   );
   const stages = ['issue', 'setup', 'close', 'correct', 'fund', 'ada', 'block', 'retry', 'complete'];
-  const anchors = [1, 6, 8, 9, 10, 11, 11, 13, 13];
+  const anchors = [1, 6, 9, 11, 12, 13, 13, 15, 15];
   requireMatch(e.snapshots?.length === stages.length, 'Expected nine recorded stages.');
   for (const [i, s] of e.snapshots.entries()) {
-    const paid = i < 5 ? 0 : i < 7 ? 300 : 600;
+    const paid = i < 5 ? 0 : i < 7 ? 300.00375 : 600.00375;
+    const unpaid = i < 5 ? 600.00375 : i < 7 ? 300 : 0;
     const expected = {
       stage: stages[i],
       contractStage: [null, 0, 2, 3, 4, 4, 4, 5, 5][i],
       paid,
-      owed: i < 3 ? 0 : 600 - paid,
-      reserve: i < 4 ? 0 : 600 - paid,
-      adaTHKD: i === 0 ? 0 : i < 5 ? 107700 : 108000,
+      owed: i < 3 ? 0 : unpaid,
+      reserve: i < 4 ? 0 : unpaid,
+      adaTHKD: i === 0 ? 0 : i < 5 ? 107701.34625 : 108001.35,
       boTHKD: i < 7 ? 0 : 300,
       chiTHKD: 0,
-      sponsorTHKD: i === 0 ? 108300 : i < 4 ? 600 : 0,
+      sponsorTHKD: i === 0 ? 108301.35 : i < 4 ? 600.00375 : 0,
       boTrustline: i >= 7,
-      adaFUND: i === 0 ? 10000 : 0,
+      adaFUND: i === 0 ? 10000.125 : 0,
       brokerFUND: 10000,
     };
     requireMatch(
@@ -162,14 +173,17 @@ export function checkReplay(e, sdk) {
   }
   // Match the executable intent, including swap and omission which both return #6.
   const attempts = [
-    ['wrong-signer', a.admin, 'propose', 'Error(Auth, InvalidAction)', 6],
-    ['swap', a.admin, 'verify', 6, 7],
-    ['omission', a.admin, 'verify', 6, 7],
-    ['wrong-price', a.admin, 'correct', 7, 8],
-    ['underfund', a.sponsor, 'fund', 8, 9],
-    ['buyer', a.sponsor, 'pay', 10, 10],
-    ['blocked', a.sponsor, 'pay', 13, 11],
-    ['duplicate', a.admin, 'pay', 11, 13],
+    ['shared_omission', a.broker, 'propose', 6, 7],
+    ['wrong-signer', a.admin, 'propose', 'Error(Auth, InvalidAction)', 7],
+    ['swap', a.admin, 'verify', 6, 8],
+    ['omission', a.admin, 'verify', 6, 8],
+    ['wrong-price', a.admin, 'correct', 7, 10],
+    ['wrong_date', a.admin, 'correct', 13, 10],
+    ['wrong_price', a.admin, 'correct', 13, 10],
+    ['underfund', a.sponsor, 'fund', 8, 11],
+    ['buyer', a.sponsor, 'pay', 10, 12],
+    ['blocked', a.sponsor, 'pay', 13, 13],
+    ['duplicate', a.admin, 'pay', 11, 15],
   ];
   requireMatch(e.checks?.length === attempts.length, 'Missing or extra simulation examples.');
   for (const [index, [id, source, method, code, after]] of attempts.entries()) {
@@ -181,7 +195,7 @@ export function checkReplay(e, sdk) {
         c.kind === 'simulation' &&
         c.error === expected &&
         c.detail?.includes(expected) &&
-        c.mode === (index === 0 ? 'enforce' : 'record') &&
+        c.mode === (id === 'wrong-signer' ? 'enforce' : 'record') &&
         Number.isSafeInteger(c.ledger) &&
         c.ledger >= tx[after].ledger &&
         (!tx[after + 1] || c.ledger <= tx[after + 1].ledger),
@@ -200,9 +214,9 @@ export function checkReplay(e, sdk) {
       message,
     );
     const args = fn.args.map((x) => scValToNative(x));
-    if (index < 3) {
+    if (method === 'propose' || method === 'verify') {
       const rows = args[1];
-      const count = index === 2 ? 1 : 3;
+      const count = id === 'omission' || id === 'shared_omission' ? 1 : 3;
       requireMatch(args.length === 2 && args[0] === 107700000n && rows?.length === count, message);
       const people = [a.ada, a.bo, a.chi];
       for (let j = 0; j < count; j++) {
@@ -210,13 +224,13 @@ export function checkReplay(e, sdk) {
         requireMatch(
           row.id === j + 1 &&
             row.recipient === people[j] &&
-            row.units === 10000n &&
+            row.units === QUANTITIES[j] &&
             row.brokered === j > 0 &&
-            row.sell === (index === 1 ? j !== 1 : j !== 2),
+            row.sell === (id === 'swap' ? j !== 1 : j !== 2),
           message,
         );
       }
-      if (index === 0) {
+      if (id === 'wrong-signer') {
         const auth = op.auth?.[0];
         requireMatch(
           op.auth?.length === 1 &&
@@ -226,7 +240,15 @@ export function checkReplay(e, sdk) {
         );
       }
     } else {
-      const want = [[107600000n], [a.sponsor, 599n * SCALE], [3], [2], [2]][index - 3];
+      const want = {
+        'wrong-price': [CASE, 107_600_000n],
+        wrong_date: [CASE.replace('02-23', '02-24'), 108_000_000n],
+        wrong_price: [CASE, 108_100_000n],
+        underfund: [a.sponsor, 599n * SCALE],
+        buyer: [3],
+        blocked: [2],
+        duplicate: [2],
+      }[id];
       requireMatch(args.length === want.length && args.every((v, i) => v === want[i]), message);
     }
   }
@@ -236,9 +258,16 @@ export function checkReplay(e, sdk) {
 // setup operations. A valid unrelated transaction is not evidence for this case.
 function verifyAction(sdk, receipt, record, e) {
   const { TransactionBuilder, Networks, Address, StrKey, hash, xdr, scValToNative } = sdk;
-  const { admin, broker, sponsor, ada, bo, issuer } = e.accounts;
+  const { admin, broker, reviewer, sponsor, ada, bo, issuer } = e.accounts;
   const method = record.id;
-  const role = { propose: broker, accept: admin, correct: admin, restore: bo };
+  const role = {
+    attest_book: reviewer,
+    propose: broker,
+    accept: admin,
+    attest_price: reviewer,
+    correct: admin,
+    restore: bo,
+  };
   const mismatch = 'Signed transaction differs for ' + method + '.';
   if (!receipt.envelopeXdr) partial('The original signed transaction is unavailable.');
   const tx = TransactionBuilder.fromXDR(receipt.envelopeXdr, Networks.TESTNET);
@@ -254,7 +283,7 @@ function verifyAction(sdk, receipt, record, e) {
   const firstOp = ops[0];
   const matchesAsset = (asset, code) => asset?.code === code && asset.issuer === issuer;
   if (method === 'accounts') {
-    const members = [issuer, admin, broker, ada, bo, e.accounts.chi];
+    const members = [issuer, admin, broker, reviewer, ada, bo, e.accounts.chi];
     requireMatch(
       ops.length === members.length &&
         members.every((key) => ops.some((op) => op.type === 'createAccount' && op.destination === key)),
@@ -271,9 +300,9 @@ function verifyAction(sdk, receipt, record, e) {
       [sponsor, 'THKD'],
     ];
     const payments = [
-      [ada, 'FUND', 10000],
+      [ada, 'FUND', 10000.125],
       [broker, 'FUND', 10000],
-      [sponsor, 'THKD', 108300],
+      [sponsor, 'THKD', 108301.35],
     ];
     requireMatch(
       ops.length === 8 &&
@@ -334,11 +363,12 @@ function verifyAction(sdk, receipt, record, e) {
       const args = body.constructorArgs.map((x) => scValToNative(x));
       requireMatch(
         hex(body.executable.wasmHash.value) === e.wasmHash &&
-          args.length === 4 &&
+          args.length === 5 &&
           args[0] === admin &&
           args[1] === broker &&
           args[2] === e.assets.THKD.contract &&
-          args[3] === e.caseId,
+          args[3] === e.caseId &&
+          args[4] === reviewer,
         mismatch,
       );
     }
@@ -366,13 +396,13 @@ function verifyAction(sdk, receipt, record, e) {
         burn.asset.getIssuer() === issuer &&
         burn.source === ada &&
         burn.destination === issuer &&
-        Number(burn.amount) === 10_000 &&
+        Number(burn.amount) === 10_000.125 &&
         cash.type === 'payment' &&
         cash.asset.getCode() === 'THKD' &&
         cash.asset.getIssuer() === issuer &&
         (cash.source || tx.source) === sponsor &&
         cash.destination === ada &&
-        Number(cash.amount) === 107_700,
+        Number(cash.amount) === 107_701.34625,
       'Direct redemption or the original cash payment differs.',
     );
     return;
@@ -385,10 +415,12 @@ function verifyAction(sdk, receipt, record, e) {
       Address.fromScAddress(fn.contractAddress).toString() === e.contract,
     'Contract, source or method differs for ' + method + '.',
   );
-  const [first, second] = fn.args.map(scValToNative);
+  requireMatch(fn.args.length === 2, mismatch);
+  const [first, second] = fn.args.map((arg) => scValToNative(arg));
   if (method === 'fund')
-    requireMatch(first === sponsor && second === 2n * PAYOUT, 'Unexpected reserve funding.');
-  else if (method === 'correct') requireMatch(first === 108_000_000n, 'Unexpected correction amount.');
+    requireMatch(first === sponsor && second === LIABILITY, 'Unexpected reserve funding.');
+  else if (method === 'correct' || method === 'attest_price')
+    requireMatch(first === CASE && second === 108_000_000n, 'Unexpected correction price or source.');
   else {
     requireMatch(first === 107_700_000n, 'Original price differs on the signed order book.');
     compareBook(e, second);
@@ -422,7 +454,7 @@ function verifyPayment(sdk, tx, e, name) {
         change.asset_issuer === e.accounts.issuer &&
         change.from === e.contract &&
         change.to === e.accounts[name] &&
-        change.amount === '300.0000000',
+        change.amount === (name === 'ada' ? '300.0037500' : '300.0000000'),
       'Archived THKD transfer differs for ' + name + '.',
     );
     return;
@@ -442,7 +474,7 @@ function verifyPayment(sdk, tx, e, name) {
   requireMatch(
     scValToNative(topics[1]) === e.contract &&
       scValToNative(topics[2]) === e.accounts[name] &&
-      scValToNative(data) === PAYOUT,
+      scValToNative(data) === PAYOUT[name],
     'THKD source, destination or amount differs for ' + name + '.',
   );
 }
@@ -599,10 +631,15 @@ export async function verifyLedger(e, options = {}) {
   const final = e.stage === 'complete';
   const settlement = check('settlement', async () => {
     if (!final) partial('Settlement has not finished.');
-    const [state, orders] = await Promise.all([view('summary'), view('orders')]);
+    const [state, orders, executions] = await Promise.all([
+      view('summary'),
+      view('orders'),
+      view('executions'),
+    ]);
     requireMatch(
       state.admin === e.accounts.admin &&
         state.broker === e.accounts.broker &&
+        state.reviewer === e.accounts.reviewer &&
         state.token === e.assets.THKD.contract &&
         state.case_id === e.caseId,
       'Case ID, signer accounts or settlement asset differ from this receipt.',
@@ -611,22 +648,24 @@ export async function verifyLedger(e, options = {}) {
       state.stage === 5 &&
         state.price === 107_700_000n &&
         state.corrected === 108_000_000n &&
-        state.liability === 2n * PAYOUT &&
+        state.attested_price === state.corrected &&
+        state.liability === LIABILITY &&
         state.paid === state.liability &&
         state.reserved === 0n,
       'Live prices, settlement status or remaining liability differ.',
     );
     compareBook(e, orders);
-    return 'Three orders match. Contract reports 600 THKD paid and zero outstanding.';
+    compareBook(e, executions);
+    return 'Both books and the reviewed price match. 600.00375 THKD paid, zero outstanding.';
   });
   const balances = check('balances', async () => {
     if (!final) partial('End-of-run balances are not available yet.');
     const expected = [
-      ['ada', 'THKD', 108000n],
-      ['bo', 'THKD', 300n],
+      ['ada', 'THKD', 1_080_013_500_000n],
+      ['bo', 'THKD', PAYOUT.bo],
       ['chi', 'THKD', 0n],
       ['ada', 'FUND', 0n],
-      ['broker', 'FUND', 10000n],
+      ['broker', 'FUND', 10000n * SCALE],
       ['sponsor', 'THKD', 0n],
     ];
     const keys = expected.map(([name, code]) =>
@@ -643,7 +682,7 @@ export async function verifyLedger(e, options = {}) {
       const [role, code, units] = expected[i];
       if (!line) partial('Missing current trustline for ' + role + ' in ' + code + '.');
       requireMatch(
-        line.value.balance === units * SCALE,
+        line.value.balance === units,
         'Current ' + code + ' balance differs for ' + role + '. A later transfer could change this.',
       );
     }
@@ -723,7 +762,7 @@ export async function verifyLedger(e, options = {}) {
       receipts.get('pay-ada').archived || receipts.get('pay-bo').archived
         ? 'Testnet transaction records'
         : 'Two THKD transfer events';
-    return source + ' confirm 300 THKD each from the contract to Ada and Bo.';
+    return source + ' confirm 300.00375 THKD to Ada and 300 THKD to Bo.';
   });
   await Promise.all([verifyContract, balances, settlement]);
   return finish();

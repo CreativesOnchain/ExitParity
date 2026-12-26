@@ -86,7 +86,9 @@ if (
   !(pubOffset.startsWith('..' + sep) || /^[a-z]:/i.test(pubOffset)) ||
   statePath.toLowerCase() === out.toLowerCase()
 ) {
-  throw new Error('Keep disposable Testnet secrets outside public/ and separate from public output');
+  throw new Error(
+    'Keep disposable Testnet secrets outside public/ and separate from public output',
+  );
 }
 
 function writeAtomic(path, value) {
@@ -97,7 +99,7 @@ function writeAtomic(path, value) {
 }
 
 function initial() {
-  const roles = ['issuer', 'admin', 'broker', 'sponsor', 'ada', 'bo', 'chi'];
+  const roles = ['issuer', 'admin', 'broker', 'reviewer', 'sponsor', 'ada', 'bo', 'chi'];
   const keys = roles.map((role) => [role, Keypair.random()]);
   const accounts = Object.fromEntries(keys.map(([role, key]) => [role, key.publicKey()]));
   const names = ['THKD', 'FUND'];
@@ -105,7 +107,7 @@ function initial() {
     secrets: Object.fromEntries(keys.map(([role, key]) => [role, key.secret()])),
     salt: randomBytes(32).toString('hex'),
     evidence: {
-      schema: 1,
+      schema: 2,
       network: 'testnet',
       rpc: RPC,
       caseId: CASE,
@@ -194,7 +196,8 @@ async function settlePending() {
       if (submitted.status === 'ERROR') {
         result = await rpcCall('getTransaction', { hash: p.hash });
         if (result.status === 'NOT_FOUND') {
-          const error = xdr.TransactionResult.fromXdr(submitted.errorResultXdr, 'base64').result.type;
+          const error = xdr.TransactionResult.fromXdr(submitted.errorResultXdr, 'base64').result
+            .type;
           if (error === 'txTooLate') {
             const account = await accountFor(tx.source);
             if (account && BigInt(account.sequenceNumber()) + 1n === BigInt(tx.sequence)) {
@@ -281,9 +284,9 @@ async function issue() {
       line('ada', cash),
       line('chi', cash),
       line('sponsor', cash),
-      mint('ada', fund, '10000'),
+      mint('ada', fund, '10000.125'),
       mint('broker', fund, '10000'),
-      mint('sponsor', cash, '108300'),
+      mint('sponsor', cash, '108301.35'),
     ],
     ['ada', 'broker', 'chi', 'issuer'],
   );
@@ -301,11 +304,16 @@ async function setup() {
   e.wasmHash = wasmHash;
   await commit(
     'redeem',
-    'Burn Ada’s 10,000 shares against 107,700 THKD',
+    'Redeem Ada’s 10,000.125 shares for 107,701.34625 THKD',
     'sponsor',
     [
-      Op.payment({ asset: asset(a, 'FUND'), source: a.ada, destination: a.issuer, amount: '10000' }),
-      Op.payment({ asset: asset(a, 'THKD'), destination: a.ada, amount: '107700' }),
+      Op.payment({
+        asset: asset(a, 'FUND'),
+        source: a.ada,
+        destination: a.issuer,
+        amount: '10000.125',
+      }),
+      Op.payment({ asset: asset(a, 'THKD'), destination: a.ada, amount: '107701.34625' }),
     ],
     ['ada'],
   );
@@ -340,6 +348,7 @@ async function setup() {
         address(a.broker),
         address(e.assets.THKD.contract),
         nativeToScVal(CASE, { type: 'string' }),
+        address(a.reviewer),
       ],
     }),
   );
@@ -372,9 +381,25 @@ async function reject(id, title, role, op, expected, mode = 'record') {
 const invoke = (method, ...args) => call(e.contract, method, ...args);
 const book = (method, orders = e.orders) => invoke(method, money(ORIGINAL), orderVector(orders));
 const pay = (id) => invoke('pay', ident(id));
-const deposit = (amount) => invoke('fund', address(a.sponsor), money(BigInt(amount) * SCALE));
+const deposit = (atoms) => invoke('fund', address(a.sponsor), money(atoms));
+const change = (method, price, key = CASE) =>
+  invoke(method, nativeToScVal(key, { type: 'string' }), money(price));
 
 async function close() {
+  // In this fictional case the independent journal is fixed before any broker file arrives.
+  await commit(
+    'attest_book',
+    'Reviewer signs the execution journal',
+    'reviewer',
+    book('attest_book'),
+  );
+  await reject(
+    'shared_omission',
+    'Submit a shortened book against the full execution journal',
+    'broker',
+    book('propose', e.orders.slice(0, 1)),
+    6,
+  );
   // Ask the RPC to record the proper broker source authorization. Reuse that exact
   // entry with a different source account and enforce authorization on simulation.
   if (!e.checks.some((c) => c.id === 'wrong-signer')) {
@@ -420,28 +445,54 @@ async function close() {
 }
 
 async function correct() {
+  await commit(
+    'attest_price',
+    'Reviewer signs the class, currency, NAV date, revision and price',
+    'reviewer',
+    change('attest_price', CORRECTED),
+  );
   await reject(
     'wrong-price',
     'Try a downward correction on the upward-only path',
     'admin',
-    invoke('correct', money(ORIGINAL - 100000n)),
+    change('correct', ORIGINAL - 100000n),
     7,
+  );
+  await reject(
+    'wrong_date',
+    'Use the following NAV date',
+    'admin',
+    change('correct', CORRECTED, CASE.replace('02-23', '02-24')),
+    13,
+  );
+  await reject(
+    'wrong_price',
+    'Substitute a higher price on the approved date',
+    'admin',
+    change('correct', CORRECTED + 100000n),
+    13,
   );
   await commit(
     'correct',
     'Correct the approved price from 10.77 to 10.80',
     'admin',
-    invoke('correct', money(CORRECTED)),
+    change('correct', CORRECTED),
   );
 }
 
 async function fund() {
-  await reject('underfund', 'Offer 599 THKD against 600 THKD due', 'sponsor', deposit(599), 8);
-  await commit('fund', 'Lock 600 THKD for both sellers', 'sponsor', deposit(600));
+  await reject(
+    'underfund',
+    'Offer 599 THKD against 600.00375 THKD due',
+    'sponsor',
+    deposit(599n * SCALE),
+    8,
+  );
+  await commit('fund', 'Lock 600.00375 THKD for both sellers', 'sponsor', deposit(6_000_037_500n));
 }
 async function ada() {
   await reject('buyer', 'Request a seller payment for buyer Chi', 'sponsor', pay(3), 10);
-  await commit('pay-ada', 'Deliver Ada’s 300 THKD correction', 'sponsor', pay(1));
+  await commit('pay-ada', 'Deliver Ada’s 300.00375 THKD correction', 'sponsor', pay(1));
 }
 
 async function block() {
@@ -459,38 +510,50 @@ async function retry() {
 }
 
 async function complete() {
-  await reject('duplicate', 'Submit Bo’s order once more from a different source', 'admin', pay(2), 11);
+  await reject(
+    'duplicate',
+    'Submit Bo’s order once more from a different source',
+    'admin',
+    pay(2),
+    11,
+  );
   const claims = await Promise.all([1, 2, 3].map((id) => read(e, 'claim', ident(id))));
   for (const [i, row] of e.orders.entries()) {
     assert.equal(claims[i].recipient, row.address);
     assert.equal(claims[i].paid, row.side === 'sell');
-    assert.equal(quantity(claims[i].amount), row.side === 'sell' ? 300 : 0);
+    assert.equal(quantity(claims[i].amount), [300.00375, 300, 0][i]);
   }
 }
 
 async function snapshot(stage) {
   const b = await balances(a);
   const idx = STAGES.indexOf(stage);
-  assert.equal(b.adaFUND, idx === 0 ? 10000 : 0);
+  assert.equal(b.adaFUND, idx === 0 ? 10000.125 : 0);
   assert.equal(b.brokerFUND, 10000);
-  assert.equal(b.adaTHKD, idx === 0 ? 0 : idx >= 5 ? 108000 : 107700);
+  assert.equal(b.adaTHKD, idx === 0 ? 0 : idx >= 5 ? 108001.35 : 107701.34625);
   assert.equal(b.boTHKD, idx >= 7 ? 300 : 0);
   assert.equal(b.boTrustline, idx >= 7);
   assert.equal(b.chiTHKD, 0);
   const s = e.contract ? await read(e, 'summary') : null;
   const reserve = quantity(s?.reserved || 0),
     paid = quantity(s?.paid || 0),
-    owed = quantity(s?.liability || 0) - paid;
-  assert.equal(b.sponsorTHKD + reserve + b.adaTHKD + b.boTHKD, 108300);
+    owed = quantity((s?.liability || 0n) - (s?.paid || 0n));
+  const cashAtoms = [b.sponsorTHKD, reserve, b.adaTHKD, b.boTHKD].reduce(
+    (sum, amount) => sum + Math.round(amount * 1e7),
+    0,
+  );
+  assert.equal(cashAtoms, 1_083_013_500_000);
   if (s) {
     assert.equal(s.stage, [null, 0, 2, 3, 4, 4, 4, 5, 5][idx]);
     assert.equal(s.admin, a.admin);
+    assert.equal(s.reviewer, a.reviewer);
+    assert.equal(s.attested_price, idx >= 3 ? CORRECTED : 0n);
     assert.equal(s.broker, a.broker);
     assert.equal(s.token, e.assets.THKD.contract);
     assert.equal(String(s.case_id), CASE);
     assert.equal(s.price, idx >= 2 ? ORIGINAL : 0n);
     assert.equal(s.corrected, idx >= 3 ? CORRECTED : 0n);
-    assert.equal(owed + paid, idx >= 3 ? 600 : 0);
+    assert.equal(s.liability, idx >= 3 ? 6_000_037_500n : 0n);
     assert.equal(reserve, idx >= 4 ? owed : 0);
     const backing = await read(
       { ...e, contract: e.assets.THKD.contract },

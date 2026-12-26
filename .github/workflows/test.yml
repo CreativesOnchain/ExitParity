@@ -40,6 +40,10 @@ jobs:
       - run: npm install --global pnpm@11.25.0
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: node --test tests-js/*.test.mjs
+      - name: Check historical prices and catalogue fixtures
+        run: |
+          node validation/check.mjs
+          node validation/catalogue.mjs
       - name: Check bundled SDK, fonts and notices against locked packages
         run: |
           node scripts/vendor.mjs

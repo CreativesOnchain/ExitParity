@@ -29,11 +29,12 @@ jobs:
           persist-credentials: false
       - name: Check the release files
         run: |
+          test -s public/market.html && test -s public/trial.html
           test -s public/index.html && test -s public/browser-run.js
           cmp artifacts/exit_parity.wasm public/exit_parity.wasm
           node --check public/app.js
           node --check public/browser-run.js
-          node -e "const e=require('./public/evidence.json'); if(e.network!=='testnet'||e.stage!=='complete'||e.transactions.length!==14) process.exit(1);"
+          node -e "const e=require('./public/evidence.json'); if(e.network!=='testnet'||e.stage!=='complete'||e.schema!==2||e.transactions.length!==16||e.checks.length!==11) process.exit(1);"
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
       - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:

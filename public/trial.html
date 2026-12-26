@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Operator trial · ExitParity</title>
+    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./research.css" />
+    <style></style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="logo">
+          <a
+            href="./"
+            style="
+              color: inherit;
+              display: flex;
+              align-items: center;
+              gap: 9px;
+              text-decoration: none;
+            "
+            ><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 42 38" fill="#1845f8">
+              <path d="M0 16 10 3h32L32 16zm0 19 10-13h32L32 35z" />
+              <path fill="#0d2c9d" d="M0 16h17l-4 6h-3zm42 6H25l4-6h3z" />
+            </svg>
+
+            ExitParity</a
+          >
+        </div>
+        <span class="tag">Operator trial &nbsp; / &nbsp; No uploads</span>
+      </header>
+      <style>
+        #trialArea {
+          max-width: 820px;
+          margin: 0 auto;
+          padding: 25px 0;
+        }
+        #trialArea h1 {
+          font-size: clamp(32px, 4vw, 48px);
+          letter-spacing: -0.04em;
+          margin: 0 0 5px;
+        }
+        #trialArea h2 {
+          font-size: 20px;
+          letter-spacing: -0.02em;
+          margin-top: 8px;
+        }
+        #trialArea th,
+        #trialArea td {
+          padding: 6px 10px;
+        }
+        fieldset {
+          margin: 12px 0;
+          padding: 0;
+          border: none;
+        }
+        legend {
+          font-weight: 650;
+          margin-bottom: 8px;
+        }
+        .choices {
+          display: flex;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .choices label {
+          font-weight: 500;
+          padding: 7px 11px;
+          background: white;
+          border: 1px solid #c7cbd6;
+          border-radius: 6px;
+          cursor: pointer;
+        }
+        .choices label:has(:checked) {
+          background: var(--tint);
+          border-color: var(--blue);
+        }
+        #trialArea .cols {
+          gap: 15px;
+          margin: 0;
+        }
+        #trialArea .box {
+          margin: 10px 0;
+          padding: 13px 18px;
+        }
+        #trialArea .scroll {
+          margin: 5px 0;
+        }
+        #trialArea .actions {
+          margin-top: 14px;
+        }
+        #trialArea p {
+          margin-bottom: 8px;
+        }
+        #trialArea .bar {
+          margin: 0 0 12px;
+        }
+        textarea {
+          width: 100%;
+          margin: 8px 0;
+          font:
+            14px/1.5 Consolas,
+            monospace;
+        }
+        label {
+          font-weight: 600;
+        }
+        label select {
+          font-weight: 400;
+          width: 100%;
+        }
+        #feedback label {
+          margin: 14px 0;
+        }
+        #intro .box {
+          padding: 16px 19px;
+        }
+        #intro h1 {
+          font-size: clamp(38px, 5.3vw, 64px);
+        }
+        #reporttext {
+          height: 330px;
+        }
+        .sm {
+          font-size: 14px;
+        }
+        .faded {
+          background: #f2f3f5 !important;
+          border-color: #9095a5 !important;
+        }
+        #progress {
+          height: 4px;
+          background: #eceef5;
+          margin-bottom: 20px;
+        }
+        #progress div {
+          height: 4px;
+          background: var(--blue);
+        }
+        details textarea {
+          overflow: auto;
+          white-space: pre;
+        }
+        article {
+          max-width: 850px;
+          margin: auto;
+        }
+        #trialArea .cols {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+        #trialArea {
+          max-width: none;
+        }
+        #trialArea th,
+        #trialArea td {
+          font-size: 14px;
+          padding: 6px 8px;
+        }
+        @media (max-width: 930px) {
+          #trialArea .cols {
+            grid-template-columns: 1fr;
+          }
+        }
+      </style>
+      <article id="intro">
+        <div class="tag">CreativesOnChain &nbsp; / &nbsp; 5–8 minutes</div>
+        <h1>Which orders would you hold?</h1>
+        <p class="lead">
+          A fund has approved a higher price for customers who sold. The broker’s sales and
+          purchases cancel out. Compare the incoming orders with the reference, broker totals and a
+          separate journal of executions.
+        </p>
+        <div class="box">
+          <strong>Eight short file checks</strong>
+          <p>
+            Some reviews show ExitParity’s findings. Others show the same kind of records without
+            assistance. Identify the file discrepancy, if any, and pick the two broker sellers from
+            the execution journal. Choose “Shared omission” if the incoming file, totals and
+            reference all agree but the journal contains an extra pair. Ignore the direct seller in
+            that selection. No payments are made.
+          </p>
+        </div>
+        <p>
+          Each review is timed from display to confirmation. The order varies. This compares two
+          ways of reading small tables, with no connection to your firm’s systems. You can stop at
+          any time by closing the page. Results stay in this tab until you choose to copy or save
+          them. Feedback is private by default.
+        </p>
+        <p class="muted">
+          All trades are invented. Never enter customer data, firm names, email addresses, wallet
+          details or confidential procedures.
+        </p>
+        <div class="cols">
+          <label
+            >Which role is closest to yours?
+            <select id="role">
+              <option value="">Select a role</option>
+              <option>Transfer agency operations</option>
+              <option>Broker or distributor operations</option>
+              <option>Fund administration</option>
+              <option>Operational risk or audit</option>
+              <option>Other financial services</option>
+              <option>Builder or general reviewer</option>
+            </select></label
+          >
+          <label
+            >How have you handled a price correction?<select id="experience">
+              <option value="">Select one</option>
+              <option>I handled one within the last year</option>
+              <option>I handled one earlier</option>
+              <option>I oversee this process</option>
+              <option>I have no firsthand experience</option>
+              <option>Prefer not to say</option>
+            </select></label
+          >
+        </div>
+        <label
+          >What’s your first check today? <span class="muted">Optional. Keep it general.</span
+          ><textarea
+            id="baseline"
+            rows="2"
+            maxlength="400"
+            placeholder="What would catch a missing seller, and who closes the case?"
+          ></textarea>
+        </label>
+        <div class="actions">
+          <button class="main" id="start" disabled>Start review →</button
+          ><small>Choose both options to begin</small>
+        </div>
+      </article>
+      <section id="trialArea" hidden></section>
+      <article id="feedback" hidden>
+        <div class="tag">Your observations &nbsp; / &nbsp; Untimed</div>
+        <h2 tabindex="-1">Could you close the case?</h2>
+        <p>
+          <strong>One final scenario.</strong> All four files agree, but you discover they came from
+          a single export. A customer has already closed their account. What independent record or
+          payment confirmation would you still require?
+        </p>
+        <label>Your next check<textarea rows="2" id="gap" maxlength="450"></textarea></label>
+        <label
+          >How did this compare with your current controls?<select id="use">
+            <option>Unable to assess</option>
+            <option>Already covered with less effort</option>
+            <option>Already covered but hard to evidence</option>
+            <option>Caught something my current control could miss</option>
+            <option>Does not fit my workflow</option>
+            <option>Other</option>
+          </select></label
+        >
+        <label
+          >What would prevent use, or where did the tool add work?<textarea
+            id="objection"
+            rows="2"
+            maxlength="450"
+          ></textarea>
+        </label>
+        <label
+          >What next step, if any, would you take?<select id="nextstep">
+            <option>No commitment</option>
+            <option>Decline further testing</option>
+            <option>Give more feedback</option>
+            <option>Write a fictional edge case for a second test</option>
+            <option>Discuss a supervised comparison with my operations team</option>
+          </select></label
+        >
+        <label
+          >Optional fictional edge case or conditions for another trial<textarea
+            id="conditions"
+            rows="2"
+            maxlength="450"
+          ></textarea>
+        </label>
+        <p class="muted">
+          No response is sent. Any future trial requires separate agreement. Quoting or naming you
+          requires your explicit permission.
+        </p>
+        <button class="main" id="finish">See results →</button>
+      </article>
+      <article id="results" hidden>
+        <div class="tag">Session results &nbsp; / &nbsp; Private</div>
+        <h2 tabindex="-1">What the records showed</h2>
+        <div id="scores"></div>
+        <p>
+          The checker compares the files it receives. A separately sourced journal can reveal a pair
+          missing from all three other files. If every file has the same omission, no comparison can
+          detect it. Confirming payment to a former customer requires separate delivery evidence.
+        </p>
+        <p class="muted">
+          The timings include reading and selecting responses. Different cases, small samples,
+          practice and interruption can all affect them. These results cannot establish an
+          improvement in production time.
+        </p>
+        <label>Your private response<textarea id="reporttext" readonly></textarea></label>
+        <div class="actions">
+          <button class="main" id="copy">Copy response</button><button id="save">Save text</button
+          ><button id="amend">Edit feedback</button><span id="actionStatus" role="status"></span>
+        </div>
+        <p style="margin-top: 20px">
+          Review before sharing. To return feedback, paste the response into your existing
+          conversation with CreativesOnChain. Please send any contact details separately. No
+          automatic submission or tracking.
+        </p>
+      </article>
+      <footer>
+        <a href="./">← Settlement</a><span>ExitParity · Local review, version 2</span
+        ><a
+          href="https://github.com/CreativesOnchain/ExitParity/blob/main/public/reconcile.js"
+          target="_blank"
+          rel="noopener"
+          >Inspect the checker ↗</a
+        >
+      </footer>
+    </main>
+    <script type="module" src="./trial.js"></script>
+  </body>
+</html>

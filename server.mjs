@@ -14,6 +14,7 @@ const formats = {
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
   '.wasm': 'application/wasm',
+  '.mp4': 'video/mp4',
 };
 const json = (res, code, value) => {
   res.writeHead(code, { 'content-type': 'application/json' });

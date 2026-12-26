@@ -1,0 +1,142 @@
+[
+  {
+    "symbol": "EUTBL",
+    "isin": "FR001400ODL1",
+    "currency": "EUR",
+    "fund": "EUTBL",
+    "execution": "knownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "USTBL",
+    "isin": "FR001400ODM9",
+    "currency": "USD",
+    "fund": "USTBL",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "eurUSTBL",
+    "isin": "FR001400SBD3",
+    "currency": "EUR",
+    "fund": "USTBL",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "SPKCC",
+    "isin": "FR0014010OM9",
+    "currency": "USD",
+    "fund": "SPKCC",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "eurSPKCC",
+    "isin": "FR0014010ON7",
+    "currency": "EUR",
+    "fund": "SPKCC",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "UKTBL",
+    "isin": "FR0014012MN7",
+    "currency": "GBP",
+    "fund": "UKTBL",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "eurUKTBL",
+    "isin": "FR0014012MO5",
+    "currency": "EUR",
+    "fund": "UKTBL",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "eurSAFO",
+    "isin": "FR0014015LD3",
+    "currency": "EUR",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "SAFO",
+    "isin": "FR0014015LE1",
+    "currency": "USD",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "gbpSAFO",
+    "isin": "FR0014015LF8",
+    "currency": "GBP",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "chfSAFO",
+    "isin": "FR0014015LG6",
+    "currency": "CHF",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": true
+  },
+  {
+    "symbol": "eurSAFOd",
+    "isin": "FR0014017WQ8",
+    "currency": "EUR",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": false
+  },
+  {
+    "symbol": "SAFOd",
+    "isin": "FR0014017WR6",
+    "currency": "USD",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": false
+  },
+  {
+    "symbol": "gbpSAFOd",
+    "isin": "FR001401ACY3",
+    "currency": "GBP",
+    "fund": "SAFO",
+    "execution": "unknownNAVs",
+    "navDecimals": 6,
+    "shareDecimals": 5,
+    "stellar": false
+  }
+]
