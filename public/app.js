@@ -615,6 +615,7 @@ async function verify(show = true) {
   let result;
   try {
     result = await verifyLedger(record, {
+      timeoutMs: 30_000,
       onResult: (r) => {
         if (num !== sequence) return;
         rows.push(r);

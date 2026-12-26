@@ -453,6 +453,8 @@ footer {
   line-height: 0.79;
 }
 .figure strong {
+  /* The font's ink box extends below the compact line into the status button. */
+  pointer-events: none;
   font-weight: 620;
   letter-spacing: -0.066em;
   line-height: 0.79;
@@ -507,6 +509,8 @@ footer {
   color: var(--gold);
 }
 .proofstate {
+  position: relative;
+  z-index: 1;
   height: 40px;
   display: flex;
   justify-content: center;
