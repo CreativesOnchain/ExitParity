@@ -86,14 +86,14 @@ export function createRun() {
     );
   }
 
-  async function jsonRequest(url, options = {}) {
+  async function jsonRequest(url, options, broadcast) {
     for (let n = 1; ; n++) {
       try {
         const response = await fetch(url, {
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
           ...options,
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(broadcast ? 12_000 : 25_000),
         });
         const text = await response.text();
         if (!response.ok) {
@@ -103,6 +103,9 @@ export function createRun() {
         }
         return JSON.parse(text);
       } catch (error) {
+        // After a lost acknowledgement, look up the signed hash before
+        // attempting the same envelope again. Only reads can retry blindly.
+        if (broadcast && !error.permanent) return null;
         if (error.permanent || n === 4) throw error;
         await sleep(800 * 2 ** n);
       }
@@ -110,11 +113,17 @@ export function createRun() {
   }
 
   async function rpcCall(method, params) {
-    const data = await jsonRequest(RPC, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
-    });
+    const broadcast = method === 'sendTransaction';
+    const data = await jsonRequest(
+      RPC,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      },
+      broadcast,
+    );
+    if (broadcast && data === null) return null;
     if (data.error) throw new Error(method + ' ' + JSON.stringify(data.error).slice(0, 800));
     return data.result;
   }
@@ -283,6 +292,13 @@ export function createRun() {
     for (let n = 0; result.status === 'NOT_FOUND' && n < 50; n++) {
       if (n === 0 || n % 6 === 0) {
         const submitted = await rpcCall('sendTransaction', { transaction: p.xdr });
+        if (!submitted) {
+          checkpoint('No acknowledgement. Checking the transaction on Stellar before retrying.');
+          result = await rpcCall('getTransaction', { hash: p.hash });
+          if (result.status !== 'NOT_FOUND') break;
+          await sleep(1500);
+          continue;
+        }
         assert.equal(submitted.hash, p.hash);
         if (submitted.status === 'ERROR') {
           result = await rpcCall('getTransaction', { hash: p.hash });

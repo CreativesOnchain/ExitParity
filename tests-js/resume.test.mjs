@@ -12,7 +12,7 @@ const reply = (result) => Response.json({ result });
 
 // Keep transaction construction, signing, hash lookup and the entire browser state
 // machine intact. Stub network I/O, resource estimation and ledger-entry decoding.
-test('resume finds Bo’s confirmed payment by its pending hash after a lost confirmation', async (t) => {
+test('lost submission and confirmation responses recover both payments by hash', async (t) => {
   const previous = globalThis.StellarSdk;
   const auth = decode(example.checks.find((c) => c.id === 'wrong-signer').transaction).operations[0]
     .auth;
@@ -129,6 +129,9 @@ test('resume finds Bo’s confirmed payment by its pending hash after a lost con
       createdAt: 100,
       resultMetaXdr: created[id],
     });
+    // Ada's broadcast reached Stellar, but the browser never got an acknowledgement.
+    // A blind POST retry here would emit the same signed payment a second time.
+    if (id === 'pay-ada') throw new DOMException('signal timed out', 'TimeoutError');
     return reply({ status: 'PENDING', hash });
   });
 
@@ -137,6 +140,8 @@ test('resume finds Bo’s confirmed payment by its pending hash after a lost con
   assert.ok(!run.getEvidence().transactions.some((tx) => tx.id === 'pay-bo'));
   assert.deepEqual(payouts, [1, 2]);
   const count = sent.length;
+  assert.equal(count, 14);
+  assert.equal(new Set(sent).size, count);
   offline = false;
   const resumed = await run.advance();
   assert.equal(resumed.stage, 'complete');

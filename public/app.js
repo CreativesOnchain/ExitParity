@@ -735,7 +735,10 @@ async function launchInBrowser(stage, fresh) {
       if (currentDialog === 'run') runPane();
     });
   } catch (err) {
-    runState.error = String(err?.message || 'Stellar Testnet is unavailable.').slice(0, 235);
+    runState.error =
+      err?.name === 'TimeoutError' || /timed out|failed to fetch/i.test(err?.message || '')
+        ? 'Stellar did not respond in time. Keep this tab open and choose Resume to check progress before continuing.'
+        : String(err?.message || 'Stellar Testnet is unavailable.').slice(0, 235);
   } finally {
     runState.busy = false;
     updateSession();
