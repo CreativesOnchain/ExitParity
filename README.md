@@ -4,13 +4,19 @@
 
 CreativesOnChain · Stellar Hacks Full Orbit · Stellar Testnet
 
+**[Launch the live Testnet app](https://creativesonchain.github.io/ExitParity/)** · [Run the buyer–seller challenge](https://creativesonchain.github.io/ExitParity/#lab) · [Watch the 82-second demo](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Inspect the receipts](https://creativesonchain.github.io/ExitParity/#ledger)
+
+Open the site in a modern browser. No sign-in, extension or funds are required. **Verify on Stellar** checks the recorded run against public Testnet data. To make a separate deployment, choose **New run → Run all stages**. Keep the tab open for about two minutes, then choose **Open completed run → Verify on Stellar**. You can also advance one stage at a time. Download your evidence before closing the tab.
+
+The published app creates disposable Testnet signers in memory only after you choose to start. It checks the network passphrase and the Wasm digest, asks Stellar Friendbot to fund a new sponsor and submits directly to Stellar Testnet. The GitHub Pages host never receives a signing key. A refresh ends that run’s local session. Faucet rate limits or Testnet maintenance can interrupt a fresh deployment. **Resume** rechecks progress in the same tab. The existing case and its live challenge lab do not require faucet access.
+
 ExitParity settles a fund pricing correction for investors who have already sold all their units. A broker locks the original individual trades in a Soroban contract. A transfer agent approves exactly those rows. A later correction can pay only the original sellers, even if a broker’s sale and purchase canceled out in the fund’s records.
 
 [Deployed contract](https://stellar.expert/explorer/testnet/contract/CCFPEF7AQTDJ2OTJIFA643HDE73V366BZD74VCGAOEZXJR4HPEVH7X6M) · [Ada’s payment](https://stellar.expert/explorer/testnet/tx/d6238489bf99a5e15f562618d37d1079c0797486f169487f4bdb9494335c0712) · [Bo’s payment](https://stellar.expert/explorer/testnet/tx/626969b658a05d7fb509eb815aa44b4bd553ce74c7610160cc1c5d5dcf90a31e) · [Evidence JSON](public/evidence.json) · [Contract design](docs/contract.md)
 
 ## See it in 90 seconds
 
-Use Node 24. The review interface, SDK and fonts are included. Start the local viewer from the repository root without installing packages.
+For a local review, use Node 24. The SDK and fonts are included. Start the viewer from the repository root without installing packages.
 
 ```sh
 node server.mjs --read-only
@@ -47,7 +53,7 @@ Ada’s original redemption and cash transfer are atomic operations in one Stell
 | Bo lacks trustline | 300 | 300 | 300 | Failed simulation leaves his claim open |
 | Bo restores trustline and receives payment | 600 | 0 | 0 | Duplicate refused |
 
-## Run a new case
+## Run a new case locally
 
 Stop the read-only viewer first, or choose another port. The full runner needs Node 24 and pnpm 11.25.0. The bundled [Wasm](artifacts/exit_parity.wasm) enables redeployment without a Rust build. This fixed example uses one Friendbot-funded disposable sponsor and six additional generated accounts.
 
@@ -61,7 +67,7 @@ Choose **New run** and either advance stage by stage or run the whole case. Expe
 For unattended reproduction or an independent audit, run these from the repository root.
 
 ```sh
-node scripts/testnet.mjs
+node scripts/testnet.mjs --wasm artifacts/exit_parity.wasm
 node scripts/verify.mjs .testnet/evidence.json
 node scripts/verify.mjs
 node scripts/verify.mjs --offline public/testnet-receipts.json
@@ -86,7 +92,7 @@ node --test tests-js/*.test.mjs
 node scripts/standalone.mjs ExitParity.html
 ```
 
-The last command builds the portable, offline-readable review page. Serve `public/` directly for a static version with live read-only challenges. Only the loopback runner can create fresh sessions. Regenerate the bundled SDK, font files and license notices with `node scripts/vendor.mjs` after changing dependency versions.
+The last command builds the portable, offline-readable review page. The [GitHub Pages workflow](.github/workflows/pages.yml) publishes only `public/` over HTTPS. That version supports fresh runs with [the browser runner](public/browser-run.js), independent verification and live read-only challenges. The portable file supports verification and challenges. The loopback server adds resumable disk checkpoints. Regenerate the bundled SDK, font files and license notices with `node scripts/vendor.mjs` after changing dependency versions.
 
 | Component | Location |
 | --- | --- |

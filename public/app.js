@@ -491,7 +491,9 @@ function download() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+const hosted = location.protocol === 'https:';
 async function loadRun() {
+  if (hosted) return runState || { browser: true, available: true, busy: false };
   if (location.protocol === 'file:') return null;
   try {
     const r = await fetch('./api/run', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
@@ -522,7 +524,7 @@ function runPane() {
     `<p>This creates disposable identities, issues test assets and deploys a separate contract. The published case stays available. No personal wallet or real funds are involved.</p>
  ${
    online
-     ? `<div class="box">${s.busy ? 'Running on Stellar Testnet. You can close this panel and return.' : final ? 'All stages complete. Open the run to verify it independently.' : s.error ? esc(s.error) : 'Run all stages in about two minutes, or advance one stage at a time. Friendbot availability can affect timing.'}</div>
+     ? `${progressMarkup(s, ev, final)}
  <div class="stages">${runSteps.map(([id, text], i) => `<div class="stage ${i <= stage ? 'done' : ''}"><span>${i <= stage ? I('check', 15) : i === stage + 1 && s.busy ? '<i class="spin"></i>' : i + 1}</span>${text}</div>`).join('')}</div>
  ${ev ? `<p class="tiny">${ev.transactions.length} confirmed transactions · ${ev.checks.length} simulated rejections</p>` : ''}
  ${ev?.contract ? link(explorer('contract', ev.contract), 'Inspect new contract') : ''}
@@ -540,7 +542,7 @@ function updateSession() {
       : I('plus', 17) + 'New run';
   if (currentDialog === 'run') runPane();
   clearTimeout(runTimer);
-  if (runState?.busy)
+  if (runState?.busy && !runState.browser)
     runTimer = setTimeout(async () => {
       const v = await loadRun();
       if (v && v.csrf === runState?.csrf) {
@@ -553,7 +555,64 @@ function updateSession() {
       updateSession();
     }, 2300);
 }
+// Hosted judges run their own disposable Testnet session in this tab.
+// The local Node runner remains available for disk-backed checkpoints.
+let browserRun;
+async function launchInBrowser(stage, fresh) {
+  if (runState?.busy) return;
+  if (fresh) browserRun = undefined;
+  runState = {
+    browser: true,
+    available: true,
+    busy: true,
+    stage,
+    error: null,
+    evidence: browserRun?.getEvidence(),
+    note: 'Preparing a Testnet session…',
+  };
+  updateSession();
+  try {
+    if (!browserRun) {
+      const { createRun } = await import('./browser-run.js');
+      browserRun = createRun();
+    }
+    runState.evidence = await browserRun.advance(stage, (ev, note) => {
+      runState.evidence = ev;
+      runState.note = String(note)
+        .replace(/[0-9a-f]{64}/gi, '')
+        .trim();
+      if (currentDialog === 'run') runPane();
+    });
+  } catch (err) {
+    runState.error = String(err?.message || 'Stellar Testnet is unavailable.').slice(0, 235);
+  } finally {
+    runState.busy = false;
+    updateSession();
+    if (currentDialog !== 'run')
+      toast(runState.error ? 'Check your Testnet run' : 'Testnet stage complete');
+  }
+}
+
+function progressMarkup(s, ev, final) {
+  let message =
+    'Run every stage in about two minutes or step through the settlement. Testnet faucet limits can affect timing.';
+  if (s.busy) message = s.note || 'Running on Stellar Testnet…';
+  else if (s.error) message = s.error;
+  else if (final) message = 'All stages complete. Open this run to verify its contract and receipts.';
+  const snapshot = ev?.snapshots?.at(-1);
+  const stages = ev?.transactions?.length || 0;
+  const amounts =
+    snapshot?.contractStage >= 3
+      ? `<div class="runBalance"><span>Paid <b>${qty(snapshot.paid)}</b></span><span>Owed <b>${qty(snapshot.owed)}</b></span><span>Reserved <b>${qty(snapshot.reserve)}</b></span></div>`
+      : '';
+  return `<div class="box" role="status">${esc(message)}
+    ${s.browser && !final ? '<small>Keep this tab open. Each session uses new Testnet keys held only in memory.</small>' : ''}
+    ${s.busy || stages ? `<progress value="${stages}" max="14" aria-label="Confirmed transactions"></progress>${amounts}` : ''}
+  </div>`;
+}
+
 async function launch(stage, fresh) {
+  if (hosted) return launchInBrowser(stage, fresh);
   if (!runState?.available || runState.busy) return;
   runState.busy = true;
   runPane();

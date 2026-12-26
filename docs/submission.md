@@ -1,5 +1,7 @@
 # ExitParity · CreativesOnChain
 
+[Live app](https://creativesonchain.github.io/ExitParity/) · [Challenge lab](https://creativesonchain.github.io/ExitParity/#lab) · [Video](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Public source](https://github.com/CreativesOnchain/ExitParity)
+
 ## One-line pitch
 
 The broker reported zero net trades. ExitParity found the seller still owed 300 THKD in the original broker record and paid him on Stellar Testnet.
@@ -20,6 +22,7 @@ The demonstration uses synthetic broker records and the historical prices in a [
 2. Restore the original trades and run again. The contract confirms the matching book.
 3. Select Verify on Stellar. Inspect the two payment events, five current balances and contract state directly from the browser.
 4. Use Replay case to trace the blocked payout and subsequent recovery.
+5. Choose New run and run all stages to deploy a fresh contract in your browser. Keep the tab open and verify the new contract after completion.
 
 ## Testnet proof
 
