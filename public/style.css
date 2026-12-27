@@ -2091,4 +2091,151 @@ progress {
   .compare td, .compare th {font-size:12px; padding-inline:4px}
 }
 .scenarios {flex-wrap:wrap; row-gap:6px}
+/* The first screen pairs the plain-language promise with one worked sale. */
+.sources, .home-page #run {display:none}
+.home-page .sources {
+  display:inline-flex; padding:9px 16px; align-items:center;
+  border:1px solid #c8c9c8; border-radius:50px; font-size:13px; font-weight:590;
+}
+.sources:hover,.play-film:hover,.why-link:hover,.back-home:hover {color:var(--accent)}
+.intro {
+  min-height:clamp(660px,calc(100svh - 86px),880px);
+  display:grid; align-items:center; grid-template-columns:52% 48%; position:relative;
+  padding:50px 0 92px; isolation:isolate;
+}
+.eyeline {
+  font-weight:660; font-size:12px; letter-spacing:.12em; text-transform:uppercase;
+  display:flex; align-items:center; gap:12px; color:var(--accent);
+}
+.eyeline:before {
+  content:''; display:block; width:19px; height:14px; margin-left:2px;
+  background:repeating-linear-gradient(to right,currentColor 0 4px,transparent 4px 7.5px);
+  transform:skewX(-18deg);
+}
+.pitch h1 {
+  font-size:clamp(54px,5.94vw,85px); letter-spacing:-.065em; word-spacing:.035em; font-weight:650;
+  line-height:1.015; margin:24px 0; text-wrap:initial;
+}
+.pitch h1 span {color:var(--accent)}
+.pitch p,#offsets p {
+  font-size:clamp(17px,1.35vw,20px); line-height:1.52; color:#4f5256;
+  letter-spacing:-.024em; max-width:25em;
+}
+.start-here {display:flex; gap:30px; align-items:center; margin:30px 0 13px}
+.start-here .btn {min-height:56px; padding:0 25px; gap:19px; font-size:16px}
+.play-film {min-height:46px; gap:10px; font-size:16px; font-weight:580; letter-spacing:-.025em}
+.play-disc {
+  display:grid; place-items:center; height:32px; width:32px;
+  border:1.5px solid; border-radius:50%;
+}
+.play-disc svg {fill:currentColor}
+.demo-note {font-size:13px; color:var(--muted)}
+.illustration {display:grid; place-items:center; position:relative; min-width:0}
+.ribbon {
+  position:absolute; z-index:-1; width:170%; left:-11%; color:var(--accent); pointer-events:none;
+  mask-image:linear-gradient(90deg,transparent,#000 17%,#000 90%,transparent);
+}
+.ticket-shadow {
+  width:clamp(335px,28vw,406px); transform:translateX(4%) rotate(3deg);
+  filter:drop-shadow(2px 18px 26px #18274619) drop-shadow(0 3px 5px #0d1d4810);
+}
+.ticket {
+  border:1px solid #e1e3ed; background:var(--paper); color:var(--ink); border-radius:6px 6px 0 0;
+  padding:8.1% 8.5% 9%; border-bottom:0; font-size:clamp(14px,1.15vw,17px);
+  mask:radial-gradient(circle at 50% 100%,transparent 5px,#000 5.7px) center bottom/15px 100% repeat-x;
+}
+.ticket-top,.ticket dl div,.offset-math div,.next-step,.movie-head,.movie-foot {
+  display:flex; justify-content:space-between; align-items:center; gap:10px;
+}
+.ticket-top {padding-bottom:1.15em; border-bottom:1px solid var(--line)}
+.ticket-top h2 {font-size:1.48em; font-weight:680}
+.ticket-top svg {color:var(--accent)}
+.ticket dl {margin:1.25em 0;display:grid; gap:.75em}
+.ticket dt {color:var(--muted); letter-spacing:-.022em}
+.ticket dd,.offset-math dd {margin:0; font-weight:640; white-space:nowrap; letter-spacing:-.025em}
+.ticket dl div:last-child {font-weight:560}
+.ticket dl div:last-child dt {color:var(--ink)}
+.ticket-total {border-top:2px dashed #d7d9df; padding-top:1.2em}
+.ticket-total h3 {font-size:1.18em}
+.ticket-total div {margin-top:4px; color:var(--muted); font-size:.95em}
+.ticket-total strong {
+  display:block; color:var(--accent); margin:.1em 0 .17em;
+  font-size:3.8em; letter-spacing:-.07em; font-weight:660; line-height:1.12;
+}
+.ticket-total small {display:inline; font-size:.39em; color:inherit; font-weight:650; letter-spacing:-.045em}
+.ticket p {font-size:.82em}
+.why-link {position:absolute; bottom:24px; left:0; min-height:44px; font-weight:550; font-size:14px}
+.why-link svg {color:var(--accent)}
+#offsets {
+  padding:clamp(70px,10vw,140px) 0; display:grid; grid-template-columns:46% 45%;
+  align-items:center; justify-content:space-between; border-block:1px solid var(--line);
+}
+#offsets:focus {outline:none}
+#offsets h2 {font-size:clamp(33px,3.55vw,52px); letter-spacing:-.06em; line-height:1.06; margin:22px 0}
+#offsets p {margin-bottom:1em}
+#offsets .link {font-size:17px; min-height:44px}
+.offset-math {margin:0; font-size:clamp(16px,1.42vw,21px)}
+.offset-math div {padding:1.25em 0; border-bottom:1px solid var(--line)}
+.offset-math div:nth-child(2) {border-color:var(--ink)}
+.offset-math dt {display:flex; gap:9px; align-items:center; letter-spacing:-.025em}
+.offset-math div:last-child {color:var(--accent); font-weight:590; border:0}
+.offset-math div:last-child dd {font-size:1.4em; letter-spacing:-.055em}
+.next-step {padding:52px 0 12px}
+.next-step p {margin-top:7px}
+.back-home {font-size:13px; color:var(--muted); display:inline-flex; align-items:center; gap:6px; margin-bottom:15px}
+.spot .math-line {font-size:clamp(15px,1.3vw,19px); letter-spacing:-.02em; font-weight:520; margin:0 0 10px}
+.spot .figure {font-size:clamp(104px,11vw,174px)}
+#walkthrough {
+  position:fixed; inset:0; margin:auto; padding:0; width:min(1080px,95vw);
+  height:fit-content; max-height:96dvh; border-radius:14px; background:white; border:0; max-width:unset;
+}
+#walkthrough::backdrop {background:#090f20c9}
+#walkthrough video {display:block; width:100%; max-height:calc(96dvh - 106px); aspect-ratio:16/9; background:black}
+.movie-head,.movie-foot {padding:0 18px; font-size:16px; height:58px}
+.movie-head button {width:40px; height:40px; border-radius:50%}
+.movie-head button:hover {background:var(--hover)}
+.movie-foot {font-size:13px; color:var(--muted); height:48px}
+.movie-foot a {color:var(--accent); flex-shrink:0}
+@media(max-width:1060px) {
+  .start-here {gap:22px}
+  .start-here .btn {font-size:15px; gap:13px; padding:0 20px; min-height:52px}
+  .pitch p {max-width:22em}
+  .ticket-shadow {transform:rotate(3deg)}
+  .ticket {padding-inline:7.5%}
+}
+@media(max-width:840px) {
+  .intro {grid-template-columns:1fr; gap:60px; padding:55px 0 100px}
+  .pitch {text-align:center}
+  .eyeline,.start-here {justify-content:center}
+  .pitch h1 {font-size:clamp(42px,10vw,68px)}
+  .pitch p {margin:auto;max-width:26em}
+  .ribbon {width:132%;left:-16%;mask-image:none}
+  .ticket-shadow {width:min(385px,89vw);transform:rotate(2deg)}
+  .ticket {font-size:16px}
+  .why-link {left:50%; transform:translateX(-50%); white-space:nowrap}
+  #offsets {grid-template-columns:1fr;gap:24px}
+  #offsets .eyeline {justify-content:flex-start}
+  #offsets p {max-width:38em}
+}
+@media(max-width:600px) {
+  .intro {padding:36px 0 82px; gap:40px}
+  .home-page .sources {display:none}
+  .eyeline {font-size:10.5px}
+  .pitch h1 {font-size:11.7vw; margin:17px 0 18px; line-height:1.02}
+  .pitch p {font-size:16px; line-height:1.48; text-wrap:pretty}
+  .start-here {margin:21px 0 10px; gap:5vw}
+  .start-here .btn,.play-film {font-size:clamp(13px,3.7vw,16px); min-height:48px; gap:7px}
+  .start-here .btn {padding:0 4vw}
+  .play-disc {width:26px;height:26px}
+  .demo-note {font-size:12px}
+  .ticket-shadow {width:min(360px,82vw)}
+  .ticket {font-size:clamp(12px,3.55vw,16px)}
+  .ticket p {font-size:.86em}
+  .ribbon {width:178%;left:-40%}
+  .next-step {flex-direction:column; gap:20px; align-items:start}
+  .offset-math {font-size:clamp(13px,3.6vw,17px)}
+  .spot .figure {font-size:24vw}
+  .spot h1 {font-size:clamp(16px,4.9vw,23px)}
+  .movie-foot {font-size:11px; padding:0 12px}
+}
 .equation b {overflow-wrap:anywhere}

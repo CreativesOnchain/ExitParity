@@ -8,10 +8,11 @@ const main = $('#main'),
   dialog = $('#drawer'),
   pane = $('#pane');
 const captions = {
-  overview: 'Settlement',
+  home: 'Home',
+  overview: 'Example',
+  reconcile: 'Check files',
   lab: 'Challenge',
-  reconcile: 'Reconcile',
-  ledger: 'Ledger',
+  ledger: 'Receipts',
 };
 const fmt = (n, digits = 2) =>
   new Intl.NumberFormat('en-US', {
@@ -58,7 +59,7 @@ const fact = (k, v) => `<div class="fact"><span>${k}</span><strong>${v}</strong>
 let e,
   original,
   runState,
-  active = 'overview',
+  active = 'home',
   filter = 'all',
   term = '',
   selected = 'swap',
@@ -118,24 +119,115 @@ dialog.addEventListener('click', (ev) => {
 });
 
 function render() {
-  active = Object.hasOwn(captions, location.hash.slice(1)) ? location.hash.slice(1) : 'overview';
+  active = Object.hasOwn(captions, location.hash.slice(1)) ? location.hash.slice(1) : 'home';
+  document.body.classList.toggle('home-page', active === 'home');
   $('#nav').innerHTML =
     Object.entries(captions)
       .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${v}</a>`)
-      .join('') + '<a href="./market.html" target="_blank" rel="noopener">Evidence</a>';
+      .join('');
   $('#run').innerHTML = runState?.busy
     ? '<i class="spin"></i>Running…'
     : runState?.evidence
       ? I('layers', 16) + 'My run'
       : I('plus', 17) + 'New run';
-  document.title = 'ExitParity · ' + captions[active];
+  document.title = 'ExitParity · ' + (active === 'home' ? 'Find and pay underpaid fund investors' : captions[active]);
   if (!e) return;
   const banner =
     e !== original
       ? `<div class="session"><span>Your Testnet run · ${esc(short(e.contract))}</span>${btn('switch', 'Return to published case', 'link')}</div>`
       : '';
-  main.innerHTML = banner + { overview, lab, ledger, reconcile: reconcileView }[active]();
+  main.innerHTML = banner + { home, overview, lab, ledger, reconcile: reconcileView }[active]();
   if (active === 'overview') paintCheck();
+}
+
+const movie = $('#walkthrough');
+const video = movie.querySelector('video');
+function watchDemo() {
+  if (!video.hasAttribute('src')) {
+    video.src = location.protocol === 'file:'
+      ? 'https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=voice1'
+      : './walkthrough.mp4?v=voice1';
+  }
+  movie.showModal();
+  video.play().catch(() => {
+    if (movie.open) video.focus();
+  });
+}
+movie.addEventListener('close', () => video.pause());
+movie.addEventListener('click', (event) => {
+  if (event.target === movie) movie.close();
+});
+
+function ribbon() {
+  // Two bends of one continuous band, like the fine lines on a banknote.
+  const lines = Array.from({ length: 64 }, (_, i) => {
+    const t = i / 63;
+    return `<path d="M-80 ${350+t*200} C50 ${520-t*90} 110 ${380-t*350} 255 ${265-t*85} S420 ${510+t*210} 590 ${270+t*190} S790 ${-80+t*300} 970 ${30+t*100}"/>`;
+  });
+  return `<svg class="ribbon" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.2" viewBox="0 0 900 600">
+    ${lines.join('')}
+  </svg>`;
+}
+
+function home() {
+  const sale = e.orders.find((o) => o.route === 'broker' && o.side === 'sell');
+  const purchase = e.orders.find((o) => o.route === 'broker' && o.side === 'buy');
+  const shares = qty(sale.units);
+  const difference = fmt(e.correctedPrice - e.price);
+  const owed = qty(charge(sale));
+  return `<section class="intro" aria-labelledby="promise">
+    <div class="pitch">
+      <div class="eyeline">Fund price corrections</div>
+      <h1 id="promise">Find investors<br>who were paid<br><span>too little.</span></h1>
+      <p>When a fund corrects its share price, ExitParity checks each sale, works out what the seller is owed and pays the difference on Stellar.</p>
+      <div class="start-here">
+        <a class="btn primary" href="#overview">Explore example ${I('arrow',21)}</a>
+        ${btn('watch', '<span class="play-disc">'+I('play',15)+'</span>Watch demo','play-film')}
+      </div>
+      <span class="demo-note">Try it without a wallet · Test tokens only</span>
+    </div>
+    <div class="illustration">
+      ${ribbon()}
+      <div class="ticket-shadow">
+        <section class="ticket" aria-labelledby="sale-title">
+          <div class="ticket-top"><h2 id="sale-title">Sample sale</h2>${I('receipt',27)}</div>
+          <dl>
+            <div><dt>Shares sold</dt><dd>${shares}</dd></div>
+            <div><dt>Price paid per share</dt><dd>${fmt(e.price)}</dd></div>
+            <div><dt>Corrected price per share</dt><dd>${fmt(e.correctedPrice)}</dd></div>
+            <div><dt>Underpaid per share</dt><dd>${difference}</dd></div>
+          </dl>
+          <div class="ticket-total">
+            <h3>Extra payment owed</h3>
+            <div>${shares} shares × ${difference}</div>
+            <strong>${owed} <small>THKD</small></strong>
+          </div>
+          <p>THKD is a test token with no cash value.</p>
+        </section>
+      </div>
+    </div>
+    ${btn('explain','How can a sale be missed? '+I('down',18),'why-link')}
+  </section>
+  <section id="offsets" aria-labelledby="offset-title" tabindex="-1">
+    <div>
+      <div class="eyeline">Behind the numbers</div>
+      <h2 id="offset-title">Two trades.<br>One unchanged balance.</h2>
+      <p>One customer sells shares. Another buys the same number through the same broker. The broker’s total stays flat, so looking at the balance alone would miss the seller.</p>
+      <p>ExitParity checks the original orders to find the seller, even if they’ve already left the fund.</p>
+      <a class="link" href="#overview">See who got paid ${I('arrow',19)}</a>
+    </div>
+    <dl class="offset-math">
+      <div><dt>${I('person',22)} Seller</dt><dd>−${shares} shares</dd></div>
+      <div><dt>${I('person',22)} Buyer</dt><dd>+${qty(purchase.units)} shares</dd></div>
+      <div><dt>Broker’s balance change</dt><dd>${qty(purchase.units - sale.units)} shares</dd></div>
+      <div><dt>Still owed to the seller</dt><dd>${owed} THKD</dd></div>
+    </dl>
+  </section>
+  <section class="next-step">
+    <div><h2>Would your records catch it?</h2>
+      <p>Compare a broker’s file with a trade journal to find a missing sale.</p></div>
+    <a class="btn outline" href="#reconcile">Check sample files ${I('arrow',18)}</a>
+  </section>`;
 }
 
 function readout() {
@@ -161,25 +253,27 @@ function overview() {
   <section class="stagefront" aria-labelledby="recovery">
     <div class="etch" aria-hidden="true">${strands()}</div>
     <div class="spot">
-      <h1 id="recovery">Recovered for ${esc(shownName(broker))}</h1>
+      <a href="#home" class="back-home">${I('left',15)} How ExitParity works</a>
+      <h1 id="recovery">Extra payment to an underpaid seller</h1>
       <div class="figure"><strong>${qty(charge(broker))}</strong><div class="unit">THKD
       ${btn('refresh', I('reset', 23), 'redo', 'aria-label="Recheck on Stellar" title="Recheck on Stellar"')}</div></div>
+      <div class="math-line">${qty(broker.units)} shares × ${fmt(delta)} more per share</div>
       <div class="proofstate" role="status">${readout()}</div>
-      <h2>The broker reported zero.</h2>
-      <p>Bo sold ${qty(broker.units)} units. Chi bought ${qty(buyer.units)}. When the fund corrected its price, ExitParity used the signed orders to pay Bo.</p>
+      <h2>Why did the seller get paid?</h2>
+      <p>Bo Chen sold ${qty(broker.units)} shares at ${fmt(e.price)}. The correct price was ${fmt(e.correctedPrice)}. ExitParity used the original sale to pay Bo the difference in THKD, a test token with no cash value.</p>
       <div class="decision">${btn('swap', I('swap', 20) + 'Swap buyer and seller', 'btn primary swap')}
       ${btn('more', 'View breakdown ' + I('down', 17), 'btn more')}</div>
     </div>
   </section>
   <section class="strip" aria-label="Settlement figures">
-    <button data-action="basis"><small>Fund price ${I('info', 15)}</small><b>${fmt(e.price)} ${I('arrow', 24)} ${fmt(e.correctedPrice)}</b><span>+${fmt(delta)} THKD per unit</span></button>
-    <button data-action="investor:${broker.id}"><small>Broker net ${I('info', 15)}</small><b>${qty(buyer.units - broker.units)} <em>units</em></b><span>${qty(broker.units)} sold · ${qty(buyer.units)} bought</span></button>
+    <button data-action="basis"><small>Price per share ${I('info', 15)}</small><b>${fmt(e.price)} ${I('arrow', 24)} ${fmt(e.correctedPrice)}</b><span>+${fmt(delta)} THKD per share</span></button>
+    <button data-action="investor:${broker.id}"><small>Broker’s balance change ${I('info', 15)}</small><b>${qty(buyer.units - broker.units)} <em>shares</em></b><span>${qty(broker.units)} sold · ${qty(buyer.units)} bought</span></button>
     <button data-action="step:8"><small>Total paid ${I('info', 15)}</small><b>${qty(total)} <em>THKD</em></b><span>${payouts.length} sellers · ${qty(e.snapshots.at(-1).owed)} outstanding</span></button>
   </section>
   <section id="detail" tabindex="-1">
-   <div class="heading"><div><h2>Settlement breakdown</h2><div class="caption">${esc(e.caseId)} · Aster Growth Fund · Class A ${btn('about', I('info', 16), 'copy', 'aria-label="About this example"')}</div></div>
+   <div class="heading"><div><h2>Who got paid?</h2><div class="caption">Aster Growth Fund · Example orders ${btn('about', I('info', 16), 'copy', 'aria-label="About this example"')}</div></div>
    <div class="actions">${btn('step:0', I('play', 16) + 'Replay case') + btn('verify', I('shield') + 'Verify on Stellar') + btn('download', I('download'), 'btn outline export', 'aria-label="Export evidence" title="Export evidence"')}</div></div>
-   <div class="row wrapsmall terms"><p>Bo receives <b>${qty(broker.units)} × ${fmt(delta)} = ${qty(charge(broker))} THKD</b>. Select a name for the receipt.</p>
+   <div class="row wrapsmall terms"><p>Only sellers were underpaid. Select an order to see the details.</p>
    <div class="segments" role="group" aria-label="Filter investors">${['all', 'direct', 'broker'].map((k, i) => btn('filter:' + k, ['All', 'Direct', 'Broker'][i], 'seg', `aria-pressed="${filter === k}"`)).join('')}</div></div>
    <div id="investors">${people()}</div>
    <div class="row summary wrapsmall">${btn('contract', I('lock', 16) + 'Contract ' + esc(short(e.contract)), 'link')}<a href="#ledger" class="link">${e.transactions.length} transactions ${I('arrow', 16)}</a>${btn('checks', e.checks.length + ' simulated rejections ' + I('arrow', 16), 'link')}</div>
@@ -195,7 +289,7 @@ function overview() {
 
 function people() {
   return table(
-    ['Investor', 'Route', 'Order', 'Units', 'Correction', 'Status', ''],
+    ['Investor', 'Route', 'Order', 'Shares', 'Extra payment', 'Status', ''],
     e.orders
       .filter((o) => filter === 'all' || filter === o.route)
       .map((o) => {
@@ -232,7 +326,7 @@ function comparison() {
     'compare',
     'Swap buyer and seller',
     `<h3 class="bigger">Same total. Different recipient.</h3>
- <p>Keep every amount the same and switch Bo and Chi. A check of the totals alone would miss the change.</p>
+ <p>Bo sold the shares. Chi bought them. Swapping their roles would pay Chi instead of Bo, even though the total stays the same.</p>
  ${table(['THKD', 'Original', 'Swapped'], e.orders.map((o, i) => `<tr><td>${esc(shownName(o))}</td><td>${qty(charge(o))}</td><td class="${o.side !== rows[i].side ? 'edit' : ''}">${qty(charge(rows[i]))}</td></tr>`).join('') + `<tr><td>Total due</td><td>${total(e.orders)}</td><td>${total(rows)}</td></tr><tr><td>Broker net</td><td>${net(e.orders)} units</td><td>${net(rows)} units</td></tr><tr><td>Soroban</td><td>${result(pair?.[0])}</td><td>${result(pair?.[1])}</td></tr>`, 'compare')}
  <div role="status">${pair ? `<div class="result ${matched ? 'good' : 'warn'}"><b>${I(matched ? 'shield' : 'alert')}${matched ? 'Swap blocked · BookMismatch #6' : error?.error ? 'Check incomplete' : 'Unexpected contract response'}</b><p>${matched ? 'The contract accepted the approved trades and rejected the swap. Only Bo can receive this order’s payout.' : esc(error?.detail)}</p></div>` : ''}</div>
  <p class="tiny">Two live Stellar Testnet simulations. No signatures or transfers. Amounts show who would be owed money under each file.</p>
@@ -272,8 +366,8 @@ let preset = 'missing',
 function reconcileView() {
   return (
     title(
-      'Reconcile a broker file',
-      'Check individual trades before the transfer agent approves them.',
+      'Check a broker’s trades',
+      'Compare sample files to find missing sales before anyone gets paid. This check moves no money.',
       link('./trial.html', 'Take the operator trial', 'btn outline'),
     ) +
     `<div class="reconcile"><div class="scenarios" role="group" aria-label="Examples">${Object.entries(
@@ -281,7 +375,7 @@ function reconcileView() {
     )
       .map(([k, v]) => btn('sample:' + k, v, 'seg', `aria-pressed="${preset === k}"`))
       .join('')}</div>
- <p>${preset === 'shared' ? 'Three records omit Dee’s sale and Eli’s purchase. Only the execution journal contains both. What would Dee lose?' : preset === 'fractional' ? 'One order includes 10,000.00001 shares. Each correction rounds separately to the nearest token unit.' : preset === 'swap' ? 'Bo and Chi switch roles. The total stays the same. Compare the individual payments.' : 'In this separate five-order example, Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.'}</p>
+ <p>${preset === 'shared' ? 'Three files agree, but the trade journal shows a missing sale. Dee sold 4,000 shares. At 0.03 more per share, how much is Dee owed?' : preset === 'fractional' ? 'One order includes 10,000.00001 shares. Each payment rounds separately to the nearest token unit.' : preset === 'swap' ? 'The file lists the buyer as the seller. The total stays the same. Compare the individual payments.' : 'In this separate example, one customer sells 4,000 shares and another buys them. If both trades disappear, the broker’s balance still looks right.'}</p>
  <div class="inputs">
  <section class="files"><h2>Broker orders</h2>
  <div class="navinput"><label for="revised">Corrected price (THKD)</label><input id="revised" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="17" value="${esc(revisedNav)}"></div>
@@ -302,7 +396,7 @@ function impactReport(report) {
   const asAmount = (s) => s.replace(/^[0-9]+/, (whole) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
   const discrepancy = shortfall !== '0' || excess !== '0';
   const amount = shortfall !== '0' ? shortfall : excess !== '0' ? excess : journalTotal;
-  const meaning = shortfall !== '0' ? 'Shortfall against journal' : excess !== '0' ? 'Excess over journal' : 'Journal total';
+  const meaning = shortfall !== '0' ? 'Missing seller payments' : excess !== '0' ? 'Excess payments' : 'Total owed to sellers';
   const changed = sellers.filter((r) => r.incoming !== r.expected);
   const row = (customer, incoming, expected) =>
     `<tr><td>${esc(customer)}</td><td${incoming === expected ? '' : ' class="edit"'}>${asAmount(incoming)}</td><td>${asAmount(expected)}</td></tr>`;
@@ -380,8 +474,8 @@ function lab() {
     .reduce((n, o) => n + o.units * (o.side === 'sell' ? -1 : 1), 0);
   return (
     title(
-      'Challenge the record',
-      'Run a read-only simulation against the deployed Soroban contract.',
+      'Test the payment rules',
+      'Change one detail and see if the Stellar contract rejects it. This simulation moves no money.',
       btn('checks', I('receipt') + 'Recorded checks'),
     ) +
     `
@@ -476,8 +570,8 @@ function txRows() {
 function ledger() {
   return (
     title(
-      'Transactions',
-      'Confirmed Stellar Testnet transactions for the selected case.',
+      'Payment receipts',
+      'Follow the example from setup to payment. Select a transaction to check it on Stellar Testnet.',
       btn('download', I('download') + 'Export evidence') +
         btn('verify', I('shield') + 'Verify on Stellar', 'btn primary'),
     ) +
@@ -873,6 +967,13 @@ function use(record) {
 async function go(b) {
   const [cmd, id, flag] = b.dataset.action.split(':');
   switch (cmd) {
+    case 'watch':
+      return watchDemo();
+    case 'dismiss-movie':
+      return $('#walkthrough').close();
+    case 'explain':
+      $('#offsets').focus({ preventScroll: true });
+      return $('#offsets').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     case 'skip':
       main.focus();
       return;
@@ -1028,6 +1129,7 @@ document.addEventListener('input', (event) => {
   }
 });
 window.addEventListener('hashchange', () => {
+  $('#walkthrough').close();
   closePane();
   render();
   if (active === 'overview' && !pendingChecks && !verified) verify(false);

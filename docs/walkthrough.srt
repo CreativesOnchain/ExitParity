@@ -1,0 +1,123 @@
+1
+00:00:00,000 --> 00:00:03,080
+ExitParity helps fund teams
+
+2
+00:00:03,080 --> 00:00:05,640
+find investors who were paid too little,
+
+3
+00:00:05,640 --> 00:00:08,000
+and pay them the difference on Stellar.
+
+4
+00:00:08,000 --> 00:00:10,920
+Imagine you sold 10,000 shares.
+
+5
+00:00:10,920 --> 00:00:12,680
+The fund later discovers
+
+6
+00:00:12,680 --> 00:00:16,200
+it paid you three cents too little per share.
+
+7
+00:00:16,200 --> 00:00:18,040
+That adds up to 300.
+
+8
+00:00:18,040 --> 00:00:20,960
+Here, the amount is in test tokens,
+
+9
+00:00:20,960 --> 00:00:23,400
+so no real money changes hands.
+
+10
+00:00:23,400 --> 00:00:25,120
+Why might a broker miss it?
+
+11
+00:00:25,120 --> 00:00:27,640
+One customer sold 10,000 shares.
+
+12
+00:00:27,640 --> 00:00:29,480
+Another bought just as many.
+
+13
+00:00:29,480 --> 00:00:32,000
+The broker’s balance didn’t change.
+
+14
+00:00:32,000 --> 00:00:33,760
+Open the example.
+
+15
+00:00:33,760 --> 00:00:38,000
+The original orders show who sold, who bought,
+
+16
+00:00:38,000 --> 00:00:40,800
+and who actually received a payment.
+
+17
+00:00:40,800 --> 00:00:43,400
+Now swap the buyer and seller.
+
+18
+00:00:43,400 --> 00:00:45,160
+The total still looks right,
+
+19
+00:00:45,160 --> 00:00:47,760
+but the payment would go to the wrong person.
+
+20
+00:00:47,760 --> 00:00:50,000
+Stellar rejects the swap.
+
+21
+00:00:50,000 --> 00:00:52,280
+You can also check a sample file.
+
+22
+00:00:52,280 --> 00:00:54,400
+Choose Shared omission.
+
+23
+00:00:54,400 --> 00:00:55,960
+Three records agree,
+
+24
+00:00:55,960 --> 00:00:59,800
+but the original trade journal reveals a missing sale.
+
+25
+00:00:59,800 --> 00:01:03,160
+4,000 shares, times three cents.
+
+26
+00:01:03,160 --> 00:01:06,040
+That’s another 120 test tokens
+
+27
+00:01:06,040 --> 00:01:08,000
+a seller could have missed.
+
+28
+00:01:08,000 --> 00:01:10,080
+Back in the payment example,
+
+29
+00:01:10,080 --> 00:01:12,800
+open Verified on Stellar.
+
+30
+00:01:12,800 --> 00:01:14,920
+You can check both payments
+
+31
+00:01:14,920 --> 00:01:18,000
+and see that nothing remains unpaid.

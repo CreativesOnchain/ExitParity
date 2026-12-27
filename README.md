@@ -1,18 +1,22 @@
 # ExitParity
 
-**The broker reported zero net shares. Bo was still owed 300 THKD.**
+**Find investors who were paid too little.**
 
-[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the demo](https://creativesonchain.github.io/ExitParity/walkthrough.mp4) · [Check a sample broker file](https://creativesonchain.github.io/ExitParity/#reconcile) · [Inspect transactions](https://creativesonchain.github.io/ExitParity/#ledger) · [Market evidence](https://creativesonchain.github.io/ExitParity/market.html) · [Operator trial](https://creativesonchain.github.io/ExitParity/trial.html)
+[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the narrated demo with captions](https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=voice1) · [Check files](https://creativesonchain.github.io/ExitParity/#reconcile) · [Receipts](https://creativesonchain.github.io/ExitParity/#ledger) · [Market evidence](https://creativesonchain.github.io/ExitParity/market.html) · [Operator trial](https://creativesonchain.github.io/ExitParity/trial.html)
 
-A fund’s transfer agent needs to compensate investors who sold at the wrong price, including people who have left. Bo sold 10,000 units and Chi bought 10,000 through the same broker. The fund sees zero change. Without individual trades, the agent cannot tell who to pay.
+When a fund corrects its price, the transfer agent needs to find and pay investors who sold at the old price, even if they’ve already left the fund. A broker’s total can hide who sold.
+
+Suppose you sold 10,000 shares at 10.77 each. The correct price was 10.80. You were underpaid by 0.03 per share, so the fund owes you **10,000 × 0.03 = 300**. Here the amounts are in **THKD**, a Stellar Testnet token with no cash value.
+
+In the [worked example](https://creativesonchain.github.io/ExitParity/#overview), Bo is the seller. Chi bought 10,000 shares through the same broker. That left the broker’s balance unchanged. ExitParity uses the original orders to find Bo and pay the difference.
 
 The [Calvert order, ¶¶17–21](https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5) describes the consequences of netting in a real compensation exercise. [Spiko’s omnibus account model](https://docs.spiko.io/embedded/distribute_with_your_license/with_omnibus_account/omnibus_account/) illustrates where the customer records sit. Our case is synthetic and uses an upward correction. The original Calvert case involved overvaluation.
 
-[![ExitParity’s Stellar Testnet settlement view showing Bo’s 300 THKD payout on zero net broker units](docs/settlement.png)](https://creativesonchain.github.io/ExitParity/)
+[![ExitParity shows a sample sale and how a price correction adds up to 300 test tokens](docs/settlement.png)](https://creativesonchain.github.io/ExitParity/)
 
 ## Try to pay the wrong person
 
-Open the **[live case](https://creativesonchain.github.io/ExitParity/)** and choose **Swap buyer and seller**. The browser sends two unsigned simulations to the deployed Soroban contract. Both versions balance. Only one matches the individual orders locked before the price changed.
+On the [home page](https://creativesonchain.github.io/ExitParity/), choose **Explore example** to open [Bo’s payment](https://creativesonchain.github.io/ExitParity/#overview). Select **Swap buyer and seller**. The browser sends two unsigned simulations to the deployed Soroban contract. Both versions balance. Only one matches the individual orders locked before the price changed.
 
 | Testnet case | Approved orders | Swapped roles |
 | --- | ---: | ---: |
@@ -29,15 +33,15 @@ The swapped file is a test input. Only Ada and Bo were paid. A reviewer signs th
 
 ## Review in 90 seconds
 
-1. **Settlement** opens with Bo’s payment. The browser checks the case automatically. Select the status under the amount for all six checks. Choose **View breakdown → Bo Chen → Open payment receipt** to inspect the actual payment. **Replay case** steps through nine recorded states, including the temporary trustline failure.
+1. The **[payment example](https://creativesonchain.github.io/ExitParity/#overview)** opens with Bo’s payment. The browser checks the case automatically. When all six checks pass, select **Verified on Stellar** to inspect them. Choose **View breakdown → Bo Chen → Open payment receipt** to inspect the actual payment. **Replay case** steps through nine recorded states, including the temporary trustline failure.
 2. **[Challenge](https://creativesonchain.github.io/ExitParity/#lab)** tests a wrong date and a substituted price against the signed revision. Both return `PriceMismatch #13`. You can also swap two traders, redirect a payment, omit a pair, repeat a paid claim or restore the original orders. Read-only simulations move no funds.
-3. **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Choose **Shared omission**. Three records agree, but the journal exposes two missing orders. Dee would be short **120 THKD**. Change the corrected price to 10.81 and the gap rises to 160. Choose **Swapped roles** and the total stays at 720 while 300 goes to the wrong person. **Export review** saves the comparison as unsigned JSON. No editable file is uploaded or signed.
-4. **[Ledger](https://creativesonchain.github.io/ExitParity/#ledger)** shows 16 confirmed transactions and 11 recorded simulated refusals separately. Export the public record from the breakdown. The historical refusals can be reproduced at their original stages in a new run.
+3. **[Check files](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Choose **Shared omission**. Three records agree, but the journal exposes two missing orders. Dee would be short **120 THKD**. Change the corrected price to 10.81 and the gap rises to 160. Choose **Swapped roles** and the total stays at 720 while 300 goes to the wrong person. **Export review** saves the comparison as unsigned JSON. No editable file is uploaded or signed.
+4. The **[Receipts](https://creativesonchain.github.io/ExitParity/#ledger)** page shows 16 confirmed transactions and 11 recorded simulated refusals separately. Export the public record from the breakdown. The historical refusals can be reproduced at their original stages in a new run.
 5. **[Evidence](https://creativesonchain.github.io/ExitParity/market.html)** links to the original notices and agreements. Explore all 231 price observations, then try the [operator study](https://creativesonchain.github.io/ExitParity/trial.html) with eight fictional decisions.
 
 ## Make your own deployment
 
-Choose **New run → Run all stages**. Keep the tab open for a few minutes. Choose **Open completed run** for a fresh verification, then export the receipts before closing the tab. No sign-in, extension or personal wallet is required.
+From the [payment example](https://creativesonchain.github.io/ExitParity/#overview), choose **New run → Run all stages**. Keep the tab open for a few minutes. Choose **Open completed run** for a fresh verification, then export the receipts before closing the tab. No sign-in, extension or personal wallet is required.
 
 <details>
 <summary>Testnet availability, keys and recovery</summary>
