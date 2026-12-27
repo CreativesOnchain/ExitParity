@@ -36,8 +36,17 @@ function serializeEntry(key, i) {
   return { key, xdr: xdr.LedgerEntryData.trustline(line).toXdr('base64') };
 }
 
-function payout(to, mode) {
-  const amount = to === accounts.ada ? 3_000_037_500n : 3_000_000_000n;
+function transfer(id, mode) {
+  const funding = id === 'fund';
+  const sponsor = mode === 'wrong-sponsor' ? accounts.broker : accounts.sponsor;
+  const vault = mode === 'wrong-vault' ? accounts.ada : contract;
+  const bo = mode === 'wrong-payee' ? accounts.chi : accounts.bo;
+  const [from, to, amount] = funding
+    ? [sponsor, vault, 6_000_037_500n]
+    : id === 'pay-ada'
+      ? [contract, accounts.ada, 3_000_037_500n]
+      : [contract, bo, 3_000_000_000n];
+  const short = funding ? mode === 'fund-short' : mode === 'short';
   return new xdr.ContractEvent({
     ext: xdr.ExtensionPoint.v0(),
     type: xdr.ContractEventType.contract,
@@ -46,10 +55,10 @@ function payout(to, mode) {
       new xdr.ContractEventV0({
         topics: [
           xdr.ScVal.scvSymbol('transfer'),
-          new Address(contract).toScVal(),
+          new Address(from).toScVal(),
           new Address(to).toScVal(),
         ],
-        data: nativeToScVal(mode === 'short' ? amount - 1n : amount, { type: 'i128' }),
+        data: nativeToScVal(short ? amount - 1n : amount, { type: 'i128' }),
       }),
     ),
   }).toXdr('base64');
@@ -57,8 +66,17 @@ function payout(to, mode) {
 function view(transaction, mode) {
   const tx = TransactionBuilder.fromXDR(transaction, Networks.TESTNET);
   assert.equal(tx.signatures.length, 0);
-  const method = tx.operations[0].func.value.functionName.toString();
-  assert.ok(['summary', 'orders', 'executions'].includes(method));
+  const fn = tx.operations[0].func.value;
+  const method = fn.functionName.toString();
+  const target = Address.fromScAddress(fn.contractAddress).toString();
+  if (method === 'balance') {
+    assert.equal(target, assets.THKD.contract);
+    assert.deepEqual(fn.args.map((x) => sdk.scValToNative(x)), [contract]);
+    if (mode === 'vault-unavailable') return null;
+    return nativeToScVal(mode === 'vault-dust' ? 1n : 0n, { type: 'i128' }).toXdr('base64');
+  }
+  assert.equal(target, contract);
+  assert.ok(['summary', 'orders', 'executions', 'claim'].includes(method));
   const state = {
     stage: 5,
     case_id: fixture.caseId,
@@ -101,6 +119,23 @@ function view(transaction, mode) {
         ]),
       ),
     });
+  if (method === 'claim') {
+    assert.equal(fn.args.length, 1);
+    assert.equal(fn.args[0].type, 'scvU32');
+    const id = sdk.scValToNative(fn.args[0]);
+    if (mode === 'claim-unavailable' && id === 2) return null;
+    const claim = {
+      recipient: orders[id - 1].recipient,
+      amount: [3_000_037_500n, 3_000_000_000n, 0n][id - 1],
+      paid: id !== 3,
+    };
+    if (mode === 'ada-short' && id === 1) claim.amount--;
+    if (mode === 'bo-unpaid' && id === 2) claim.paid = false;
+    if (mode === 'bo-redirected' && id === 2) claim.recipient = accounts.chi;
+    if (mode === 'chi-entitled' && id === 3) claim.amount = 1n;
+    if (mode === 'chi-paid' && id === 3) claim.paid = true;
+    return typed(claim).toXdr('base64');
+  }
   return (method === 'summary' ? typed(state) : xdr.ScVal.scvVec(orders.map(typed))).toXdr('base64');
 }
 
@@ -116,7 +151,12 @@ function client(mode = '') {
       assert.ok(mode.startsWith('archive'));
       const [, hash, op] = new URL(url).pathname.split('/').slice(1);
       const tx = fixture.transactions.find((t) => t.hash === hash);
-      const recipient = tx.id === 'pay-ada' ? accounts.ada : accounts.bo;
+      const funding = tx.id === 'fund';
+      const recipient = funding ? contract : tx.id === 'pay-ada' ? accounts.ada : accounts.bo;
+      const fundingAmount = mode === 'archive-fund-short' ? '600.0037499' : '600.0037500';
+      const boAmount = mode === 'archive-short' ? '299.9999999' : '300.0000000';
+      const amount = funding ? fundingAmount : tx.id === 'pay-ada' ? '300.0037500' : boAmount;
+      if (op === 'operations' && funding && mode === 'archive-fund-missing') return { status: 404 };
       return {
         ok: true,
         json: async () =>
@@ -133,14 +173,9 @@ function client(mode = '') {
                           type: 'transfer',
                           asset_code: 'THKD',
                           asset_issuer: accounts.issuer,
-                          from: contract,
+                          from: funding ? accounts.sponsor : contract,
                           to: recipient,
-                          amount:
-                            mode === 'archive-short'
-                              ? '299.9999999'
-                              : tx.id === 'pay-ada'
-                                ? '300.0037500'
-                                : '300.0000000',
+                          amount,
                         },
                       ],
                     },
@@ -169,8 +204,7 @@ function client(mode = '') {
     else if (method === 'simulateTransaction') result = { results: [{ xdr: view(params.transaction, mode) }] };
     else if (method === 'getTransaction') {
       const tx = fixture.transactions.find((t) => t.hash === params.hash);
-      const recipient =
-        tx.id === 'pay-ada' ? accounts.ada : mode === 'wrong-payee' ? accounts.chi : accounts.bo;
+      const missing = tx.id === 'fund' && ['fund-missing', 'wrong-payee'].includes(mode);
       result =
         mode === 'expired' || mode.startsWith('archive')
           ? { status: 'NOT_FOUND' }
@@ -186,14 +220,16 @@ function client(mode = '') {
                     ? 'accounts'
                     : tx.id,
               ),
-              events: { contractEventsXdr: [[payout(recipient, mode)]] },
+              ...(mode === 'captured'
+                ? { resultMetaXdr: receipts[tx.id].resultMetaXdr }
+                : { events: { contractEventsXdr: missing ? [] : [[transfer(tx.id, mode)]] } }),
             };
     } else throw Error('Unexpected method ' + method);
     return { ok: true, json: async () => ({ result: { ...result, latestLedger: 123 } }) };
   };
 }
 
-test('Read-only verifier checks both events, book, ledger and trustlines with SDK XDR', async () => {
+test('Read-only verifier checks funding, payouts, claims, orders, vault and trustlines with SDK XDR', async () => {
   const updates = [];
   const report = await verifyLedger(fixture, {
     sdk,
@@ -210,6 +246,38 @@ test('Read-only verifier checks both events, book, ledger and trustlines with SD
     'settlement',
     'transactions',
   ]);
+});
+test('Captured Testnet metadata confirms all three transfers without an RPC events field', async () => {
+  const report = await verifyLedger(fixture, { sdk, fetch: client('captured') });
+  assert.equal(report.status, 'verified', JSON.stringify(report.results));
+  assert.match(report.results.find((r) => r.id === 'payments').detail, /Three THKD/);
+});
+test('Contradictory claim details and residual vault funds fail despite an accurate summary', async () => {
+  for (const mode of ['ada-short', 'bo-unpaid', 'bo-redirected', 'chi-entitled', 'chi-paid', 'vault-dust']) {
+    const report = await verifyLedger(fixture, { sdk, fetch: client(mode) });
+    const id = mode === 'vault-dust' ? 'balances' : 'settlement';
+    assert.equal(report.results.find((r) => r.id === id).status, 'mismatch', mode);
+    assert.equal(report.status, 'mismatch', mode);
+  }
+});
+test('A successful fund call requires an exact transfer from the sponsor to the vault', async () => {
+  for (const mode of ['wrong-sponsor', 'wrong-vault', 'fund-short', 'archive-fund-short']) {
+    const report = await verifyLedger(fixture, { sdk, fetch: client(mode) });
+    assert.equal(report.results.find((r) => r.id === 'payments').status, 'mismatch', mode);
+    assert.equal(report.results.find((r) => r.id === 'transactions').status, 'verified', mode);
+  }
+});
+test('Unavailable claims, vault or transfer details give partial results', async () => {
+  for (const [mode, id] of [
+    ['claim-unavailable', 'settlement'],
+    ['vault-unavailable', 'balances'],
+    ['fund-missing', 'payments'],
+    ['archive-fund-missing', 'payments'],
+  ]) {
+    const report = await verifyLedger(fixture, { sdk, fetch: client(mode) });
+    assert.equal(report.results.find((r) => r.id === id).status, 'partial', mode);
+    assert.equal(report.status, 'partial', mode);
+  }
 });
 test('Missing RPC history is partial, offline is unavailable, other network is a mismatch', async () => {
   for (const [mode, expected] of [
@@ -238,7 +306,7 @@ test('Reject a different execution journal, reviewer price or payout short by on
     assert.equal(report.results.find((r) => r.id === id).status, 'mismatch', mode);
   }
 });
-test('A transfer to Chi instead of Bo fails despite a successful transaction status', async () => {
+test('A transfer to Chi instead of Bo fails even if the earlier funding event is unavailable', async () => {
   const report = await verifyLedger(fixture, { sdk, fetch: client('wrong-payee') });
   assert.equal(report.results.find((r) => r.id === 'payments').status, 'mismatch');
 });

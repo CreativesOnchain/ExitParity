@@ -23,7 +23,7 @@ const app =
   'const I=icon;\n' +
   mod('challenge.js', 'challenge,alter,challenges') +
   mod('live.js', 'verifyLedger') +
-  mod('reconcile.js', 'reconcile,reconciliationSamples') +
+  mod('reconcile.js', 'reviewCorrection,reconciliationSamples') +
   source('app.js').replace(/^import .*;$/gm, '');
 const licenses = ['stellar-sdk', 'inter', 'manrope']
   .map((n) => source('vendor/' + n + '.LICENSE.txt'))

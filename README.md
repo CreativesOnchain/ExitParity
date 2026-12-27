@@ -31,7 +31,7 @@ The swapped file is a test input. Only Ada and Bo were paid. A reviewer signs th
 
 1. **Settlement** opens with Bo’s payment. The browser checks the case automatically. Select the status under the amount for all six checks. Choose **View breakdown → Bo Chen → Open payment receipt** to inspect the actual payment. **Replay case** steps through nine recorded states, including the temporary trustline failure.
 2. **[Challenge](https://creativesonchain.github.io/ExitParity/#lab)** tests a wrong date and a substituted price against the signed revision. Both return `PriceMismatch #13`. You can also swap two traders, redirect a payment, omit a pair, repeat a paid claim or restore the original orders. Read-only simulations move no funds.
-3. **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Select **Shared omission**. The submitted orders, totals and reference all agree. The independent execution journal catches two missing orders. **Fractional shares** shows 10,000.00001 shares at a six-place price. No editable file is uploaded or signed.
+3. **[Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Choose **Shared omission**. Three records agree, but the journal exposes two missing orders. Dee would be short **120 THKD**. Change the corrected price to 10.81 and the gap rises to 160. Choose **Swapped roles** and the total stays at 720 while 300 goes to the wrong person. **Export review** saves the comparison as unsigned JSON. No editable file is uploaded or signed.
 4. **[Ledger](https://creativesonchain.github.io/ExitParity/#ledger)** shows 16 confirmed transactions and 11 recorded simulated refusals separately. Export the public record from the breakdown. The historical refusals can be reproduced at their original stages in a new run.
 5. **[Evidence](https://creativesonchain.github.io/ExitParity/market.html)** links to the original notices and agreements. Explore all 231 price observations, then try the [operator study](https://creativesonchain.github.io/ExitParity/trial.html) with eight fictional decisions.
 
@@ -82,7 +82,7 @@ Ada’s original redemption and cash transfer are atomic operations in one Stell
 
 ## Run a new case locally
 
-Stop the read-only viewer first, or choose another port. The full runner needs Node 24 and pnpm 11.25.0. The bundled [Wasm](artifacts/exit_parity.wasm) enables redeployment without a Rust build. This fixed example uses one Friendbot-funded disposable sponsor and six additional generated accounts.
+Stop the read-only viewer first, or choose another port. The full runner needs Node 24 and pnpm 11.25.0. The bundled [Wasm](artifacts/exit_parity.wasm) enables redeployment without a Rust build. This fixed example uses one Friendbot-funded disposable sponsor and seven additional generated accounts. The reviewer, broker and transfer agent sign with distinct keys in one process using the same fictional data. Production use would require separately sourced records and independent custody of those keys.
 
 ```sh
 pnpm install --frozen-lockfile --ignore-scripts
@@ -101,6 +101,10 @@ node scripts/verify.mjs --offline public/testnet-receipts.json
 ```
 
 The first command creates or resumes a local case. The second checks that new run. The third checks the bundled case online. The fourth checks consistency of captured transaction envelopes, operations and events without claiming current ledger inclusion. [Captured receipts](public/testnet-receipts.json) are public test data. To save another capture use `node scripts/verify.mjs .testnet/evidence.json --save .testnet/receipts.json`.
+
+**If receipts expire**, the command-line verifier lists missing transaction IDs and checks current state separately. Exit code 2 means that history was incomplete even though the live state checks passed. A mismatch or failed live check exits 1. For the published case, compare the offline capture separately or use **New run** to reproduce all stages with fresh receipts.
+
+The browser reads all three live claims, the contract’s THKD balance and the signers’ approved record. It checks the funding and both payout transfers against transaction records. When RPC history has expired, the browser can use Horizon transaction records, which may lack full event metadata. The command-line audit requires full transaction metadata.
 
 - Select `--stage setup|close|correct|fund|ada|block|retry|complete` on the runner to stop at a checkpoint. Reuse the same `--state` and `--out` paths to continue. Use `--fresh` for a new identity set.
 - The CLI checkpoints under `.testnet/`. Local web sessions live in `.local/sessions/`. Both are excluded from version control. Never publish those directories or use real keys. Resume a web session after server restart with `node scripts/testnet.mjs --state .local/sessions/ID.private.json --out .local/sessions/ID.public.json` using the matching session ID from the filenames.

@@ -22,7 +22,7 @@ A sponsor deposits the exact amount the contract calculates. Anyone can relay a 
 
 1. Open the [live case](https://creativesonchain.github.io/ExitParity/) and choose **Swap buyer and seller**. Switching Bo and Chi preserves the 600.00375 THKD total. The contract compares the orders and rejects the changed book.
 2. In [Challenge](https://creativesonchain.github.io/ExitParity/#lab), try a mismatched price record or a second payment. These read-only RPC simulations move no money.
-3. In [Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile), select **Shared omission**. The broker’s export, gross totals and reference can all agree while an independently sourced journal identifies the absent trades. The files are fictional and stay in the browser.
+3. In [Reconcile](https://creativesonchain.github.io/ExitParity/#reconcile), select **Shared omission**. Three files agree while the journal reveals that Dee’s 4,000-unit sale and Eli’s purchase are missing. A 0.03 price increase leaves a 120 THKD shortfall. Change the corrected price to 10.81 to see the gap rise to 160. **Export review** saves the unsigned comparison locally. The fictional files never enter a Testnet transaction.
 4. Inspect the [market evidence](https://creativesonchain.github.io/ExitParity/market.html). Then try the [eight timed operator tasks](https://creativesonchain.github.io/ExitParity/trial.html) to compare assisted and unaided decisions using unfamiliar fictional records. No real customer data is needed.
 5. Choose **New run** to deploy and exercise a separate Testnet case. Keep the tab open through settlement. Testnet availability, account funding and public RPC capacity can affect the wait.
 

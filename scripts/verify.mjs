@@ -49,6 +49,7 @@ if (values.help) {
       'node scripts/verify.mjs [evidence.json] [--wasm path] [--save receipts.json | --offline receipts.json]',
       '  No arguments verifies the bundled public/evidence.json against live Testnet.',
       '  Verify your own run with node scripts/verify.mjs .testnet/evidence.json',
+      '  Missing RPC receipts produce partial coverage (exit 2), with live state checked separately.',
       '  --save path      Capture the live RPC receipts after successful verification',
       '  --offline path   Check captured XDR consistency only. No network calls.',
       '  --wasm path      Compare deployed hash to a specific local WASM build',
@@ -188,15 +189,14 @@ async function loadReceipt(tx) {
   let r = capture.receipts[tx.id];
   if (!values.offline) {
     const info = await rpcCall('getTransaction', { hash });
-    if (info.status === 'NOT_FOUND')
-      throw new Error(
-        tx.id +
-          ' missing from Testnet RPC history. Try the bundled offline capture after retention expires.',
-      );
+    // Aged-out RPC history says nothing about the current contract. Horizon
+    // lacks the result metadata XDR needed for our event and deployment checks.
+    if (info.status === 'NOT_FOUND') return [tx.id, null];
     const { status, txHash, ledger, createdAt, envelopeXdr, resultXdr, resultMetaXdr } = info;
     r = { status, txHash, ledger, createdAt, envelopeXdr, resultXdr, resultMetaXdr };
     capture.receipts[tx.id] = r;
   }
+  assert.ok(r, 'Missing captured receipt: ' + tx.id);
   assert.equal(r.status, 'SUCCESS', tx.id);
   assert.equal(r.txHash, hash, tx.id);
   assert.equal(r.ledger, tx.ledger, tx.id);
@@ -236,38 +236,48 @@ function inspectReceipts(t) {
     assert.ok(row.ledger >= last, 'Unexpected ordering');
     last = row.ledger;
   }
-  assert.deepEqual(
-    t.accounts.ops.map((op) => op.destination).sort(),
-    Object.values(a)
-      .filter((v) => v !== a.sponsor)
-      .sort(),
-  );
-  assert.ok(t.accounts.ops.every((op) => op.type === 'createAccount'));
-  assert.equal(t.issue.ops.length, 8);
-  leg(t.issue.ops[5], a.issuer, a.ada, 'FUND', 10000.125, t.issue.source);
-  leg(t.issue.ops[6], a.issuer, a.broker, 'FUND', 10000, t.issue.source);
-  leg(t.issue.ops[7], a.issuer, a.sponsor, 'THKD', 108301.35, t.issue.source);
-  assert.equal(t.redeem.ops.length, 2);
-  leg(t.redeem.ops[0], a.ada, a.issuer, 'FUND', 10000.125, t.redeem.source);
-  leg(t.redeem.ops[1], a.sponsor, a.ada, 'THKD', 107701.34625, t.redeem.source);
-  assert.equal(t.restore.source, a.bo);
-  assert.equal(t.restore.ops[0].type, 'changeTrust');
-  assert.equal(t.restore.ops[0].line.code, 'THKD');
-  assert.equal(t.restore.ops[0].line.issuer, a.issuer);
+  if (t.accounts) {
+    assert.deepEqual(
+      t.accounts.ops.map((op) => op.destination).sort(),
+      Object.values(a)
+        .filter((v) => v !== a.sponsor)
+        .sort(),
+    );
+    assert.ok(t.accounts.ops.every((op) => op.type === 'createAccount'));
+  }
+  if (t.issue) {
+    assert.equal(t.issue.ops.length, 8);
+    leg(t.issue.ops[5], a.issuer, a.ada, 'FUND', 10000.125, t.issue.source);
+    leg(t.issue.ops[6], a.issuer, a.broker, 'FUND', 10000, t.issue.source);
+    leg(t.issue.ops[7], a.issuer, a.sponsor, 'THKD', 108301.35, t.issue.source);
+  }
+  if (t.redeem) {
+    assert.equal(t.redeem.ops.length, 2);
+    leg(t.redeem.ops[0], a.ada, a.issuer, 'FUND', 10000.125, t.redeem.source);
+    leg(t.redeem.ops[1], a.sponsor, a.ada, 'THKD', 107701.34625, t.redeem.source);
+  }
+  if (t.restore) {
+    assert.equal(t.restore.source, a.bo);
+    assert.equal(t.restore.ops[0].type, 'changeTrust');
+    assert.equal(t.restore.ops[0].line.code, 'THKD');
+    assert.equal(t.restore.ops[0].line.issuer, a.issuer);
+  }
   for (const [id, created] of Object.entries({
     token: e.assets.THKD.contract,
     shares: e.assets.FUND.contract,
     deploy: e.contract,
   })) {
-    assert.equal(scValToNative(t[id].meta.sorobanMeta.returnValue), created);
+    if (t[id]) assert.equal(scValToNative(t[id].meta.sorobanMeta.returnValue), created);
   }
-  assert.equal(digest(t.wasm.ops[0].func.value), e.wasmHash);
-  const deployed = t.deploy.ops[0].func.value;
-  assert.equal(Buffer.from(deployed.executable.wasmHash.value).toString('hex'), e.wasmHash);
-  assert.deepEqual(
-    deployed.constructorArgs.map((x) => scValToNative(x)),
-    [a.admin, a.broker, e.assets.THKD.contract, CASE, a.reviewer],
-  );
+  if (t.wasm) assert.equal(digest(t.wasm.ops[0].func.value), e.wasmHash);
+  if (t.deploy) {
+    const deployed = t.deploy.ops[0].func.value;
+    assert.equal(Buffer.from(deployed.executable.wasmHash.value).toString('hex'), e.wasmHash);
+    assert.deepEqual(
+      deployed.constructorArgs.map((x) => scValToNative(x)),
+      [a.admin, a.broker, e.assets.THKD.contract, CASE, a.reviewer],
+    );
+  }
   const book = scValToNative(orderVector(ordersFor(a)));
   const expected = {
     attest_book: [a.reviewer, 'attest_book', [ORIGINAL, book]],
@@ -280,6 +290,7 @@ function inspectReceipts(t) {
     'pay-bo': [a.sponsor, 'pay', [2]],
   };
   for (const [id, [who, method, args]] of Object.entries(expected)) {
+    if (!t[id]) continue;
     assert.equal(t[id].source, who);
     assert.equal(t[id].ops.length, 1);
     const f = t[id].ops[0].func.value;
@@ -291,16 +302,36 @@ function inspectReceipts(t) {
       id,
     );
   }
-  checkTransfer(t.fund, a.sponsor, e.contract, 600.00375);
-  checkTransfer(t['pay-ada'], e.contract, a.ada, 300.00375);
-  checkTransfer(t['pay-bo'], e.contract, a.bo, 300);
+  if (t.fund) checkTransfer(t.fund, a.sponsor, e.contract, 600.00375);
+  if (t['pay-ada']) checkTransfer(t['pay-ada'], e.contract, a.ada, 300.00375);
+  if (t['pay-bo']) checkTransfer(t['pay-bo'], e.contract, a.bo, 300);
+  const missing = ids.filter((id) => !t[id]);
+  if (missing.length) {
+    console.error(
+      'Partial RPC receipt coverage: ' + (ids.length - missing.length) + '/' + ids.length +
+        ' verified. Missing: ' + missing.join(', ') + '.',
+    );
+    console.error(
+      'Check the bundled case separately: node scripts/verify.mjs --offline public/testnet-receipts.json',
+    );
+    return false;
+  }
   console.log(
     '16 successful receipts checked. Issuance, redemption, signed books and reviewed price agree.',
   );
   console.log('600.00375 THKD funded, 300.00375 to Ada, 300 to Bo.');
+  return true;
 }
 
 async function verifyCurrent() {
+  // The upload and deployment receipts may no longer be retained.
+  const footprint = new sdk.Contract(e.contract).getFootprint().toXdr('base64');
+  const instance = await rpcCall('getLedgerEntries', { keys: [footprint] });
+  const entry = instance.entries?.find((row) => row.key === footprint);
+  assert.ok(entry, 'Contract instance absent or archived. Testnet may have reset.');
+  const code = xdr.LedgerEntryData.fromXdr(entry.xdr, 'base64').value.val.value.executable;
+  assert.equal(code.type, 'contractExecutableWasm');
+  assert.equal(code.wasmHash.toString(), e.wasmHash, 'Live contract WASM differs from the manifest.');
   const [summary, book, executions, priceOK, b, backing] = await Promise.all([
     read(e, 'summary'),
     read(e, 'orders'),
@@ -368,13 +399,22 @@ async function main() {
   for (let i = 0; i < e.transactions.length; i += 4) {
     entries.push(...(await Promise.all(e.transactions.slice(i, i + 4).map(loadReceipt))));
   }
-  inspectReceipts(Object.fromEntries(entries));
+  const complete = inspectReceipts(Object.fromEntries(entries));
   if (values.offline) {
     console.log(
       'Offline XDR consistency only. No live RPC state, network inclusion proof or fresh simulations.',
     );
   } else {
-    await verifyCurrent();
+    try {
+      await verifyCurrent();
+    } catch (error) {
+      throw new Error('Live state verification failed: ' + error.message, { cause: error });
+    }
+    if (!complete) {
+      console.error('Verification is partial. No receipt archive was written.');
+      process.exitCode = 2;
+      return;
+    }
     if (values.save) {
       mkdirSync(dirname(resolve(values.save)), { recursive: true });
       writeFileSync(values.save, JSON.stringify(capture, null, 2) + '\n');

@@ -2,7 +2,7 @@ import { icon as I, strands } from './icons.js';
 import { challenge, alter, challenges } from './challenge.js';
 import { verifyLedger } from './live.js';
 
-import { reconcile, reconciliationSamples } from './reconcile.js';
+import { reviewCorrection, reconciliationSamples } from './reconcile.js';
 const $ = (x) => document.querySelector(x);
 const main = $('#main'),
   dialog = $('#drawer'),
@@ -267,6 +267,7 @@ const sampleNames = {
   malformed: 'Bad quantity',
 };
 let preset = 'missing',
+  revisedNav = '10.80',
   files = { ...reconciliationSamples.missing };
 function reconcileView() {
   return (
@@ -280,9 +281,10 @@ function reconcileView() {
     )
       .map(([k, v]) => btn('sample:' + k, v, 'seg', `aria-pressed="${preset === k}"`))
       .join('')}</div>
- <p>${preset === 'shared' ? 'Three files agree. The separate execution journal still contains Dee’s sale and Eli’s purchase. Compare the last check.' : preset === 'fractional' ? 'The trades include 10,000.00001 units at a NAV of 1.123456. Compare gross quantities down to the last decimal.' : 'In this separate five-order example, Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.'}</p>
+ <p>${preset === 'shared' ? 'Three records omit Dee’s sale and Eli’s purchase. Only the execution journal contains both. What would Dee lose?' : preset === 'fractional' ? 'One order includes 10,000.00001 shares. Each correction rounds separately to the nearest token unit.' : preset === 'swap' ? 'Bo and Chi switch roles. The total stays the same. Compare the individual payments.' : 'In this separate five-order example, Dee sells 4,000 units and Eli buys them. Remove both and the broker still reports zero.'}</p>
  <div class="inputs">
  <section class="files"><h2>Broker orders</h2>
+ <div class="navinput"><label for="revised">Corrected price (THKD)</label><input id="revised" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="17" value="${esc(revisedNav)}"></div>
  <label for="orders">Paste or edit fictional CSV. All four files stay in this tab.</label>
  <textarea id="orders" spellcheck="false" autocomplete="off" maxlength="10000" rows="8" wrap="off">${esc(files.orders)}</textarea>
  <details><summary>Independent records</summary>
@@ -290,11 +292,31 @@ function reconcileView() {
  ${btn('sample:' + preset, I('reset', 15) + 'Restore example', 'link')}
  </section>
  <section id="report" aria-live="polite">${reconciliationReport()}</section></div>
- <div class="context"><h2>Before approval</h2><div><p>Check the gross totals, reference orders and a separately sourced execution journal. The journal can catch a trade missing from the other three files.</p><p>This rehearsal checks consistency only. Trades omitted everywhere remain invisible. Use fictional data. These files never enter a signed Testnet run.</p>
+ <div class="context"><h2>Before approval</h2><div><p>Compare the incoming file with the journal by order ID and customer. Each seller’s shares are multiplied by the price increase and rounded to seven decimal places. Overpaying one customer never offsets another’s shortfall.</p><p>The report is an unsigned estimate. Confirm the price, recipient addresses and source independence separately. Trades omitted everywhere remain invisible. Use fictional data. These files never enter a signed Testnet run.</p>
  <a href="#lab" class="link">Test the signed three-order case ${I('arrow', 16)}</a></div></div></div>`
   );
 }
+function impactReport(report) {
+  if (report.reason) return `<p class="price-error">${esc(report.reason)}</p>`;
+  const { shortfall, excess, sellers, journalTotal, incomingTotal, delta } = report;
+  const asAmount = (s) => s.replace(/^[0-9]+/, (whole) => whole.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+  const discrepancy = shortfall !== '0' || excess !== '0';
+  const amount = shortfall !== '0' ? shortfall : excess !== '0' ? excess : journalTotal;
+  const meaning = shortfall !== '0' ? 'Shortfall against journal' : excess !== '0' ? 'Excess over journal' : 'Journal total';
+  const changed = sellers.filter((r) => r.incoming !== r.expected);
+  const row = (customer, incoming, expected) =>
+    `<tr><td>${esc(customer)}</td><td${incoming === expected ? '' : ' class="edit"'}>${asAmount(incoming)}</td><td>${asAmount(expected)}</td></tr>`;
+  return `<div class="impact">
+    <span>${meaning} · THKD</span><strong>${asAmount(amount)}</strong>
+    <div>${asAmount(delta)} per share${shortfall !== '0' && excess !== '0' ? ' · ' + asAmount(excess) + ' THKD would be overpaid' : ''}</div>
+    ${table([discrepancy ? 'Affected' : 'Seller', 'Incoming', 'Journal'],
+      (discrepancy ? changed : sellers).map(r => row(r.customer + ' · ' + r.id, r.incoming, r.expected)).join('') +
+      row('All sellers', incomingTotal, journalTotal), 'audit')}
+    <div class="row wrapsmall"><span>Local estimate · No payment</span>${btn('review', I('download', 15) + 'Export review', 'link')}</div>
+  </div>`;
+}
 function reconciliationReport() {
+  const report = reviewCorrection(files, revisedNav);
   const {
     ok,
     status,
@@ -305,19 +327,22 @@ function reconciliationReport() {
     expected: t,
     issues,
     differences,
-  } = reconcile(files.orders, files.controls, files.approved, files.executions);
-  const name = {
+  } = report.checks;
+  const name = ok && report.reason ? 'Review the price' : {
     invalid: 'Fix the file',
     ready: 'Ready for review',
     controls_failed: 'Hold for reconciliation',
     book_mismatch: 'Hold for review',
-    journal_mismatch: 'Hold for missing or changed trades',
+    journal_mismatch: 'Journal mismatch',
   }[status];
   const lines = [...issues, ...differences];
-  return `<div class="row wrapsmall"><h2>${name}</h2>${label(ok ? 'Matched' : 'Check failed', ok ? 'mint' : 'gold', ok ? 'check' : 'alert')}</div>
+  const ready = ok && !report.reason;
+  return `<div class="row wrapsmall"><h2>${name}</h2>${label(ready ? 'Matched' : 'On hold', ready ? 'mint' : 'gold', ready ? 'check' : 'alert')}</div>
+ ${impactReport(report)}
+ ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Reference orders', bookMatch ? 'Match' : 'Mismatch') + fact('Execution journal', journalMatch ? 'Match' : 'Mismatch') : ''}
  ${
    m && t
-     ? table(
+     ? '<details class="gross"><summary>Compare broker totals</summary>' + table(
          ['Broker', 'Orders', 'Control'],
          [
            ['Net units', 'netUnits'],
@@ -332,10 +357,9 @@ function reconciliationReport() {
            )
            .join(''),
          'audit',
-       )
+       ) + '</details>'
      : ''
  }
- ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Reference orders', bookMatch ? 'Match' : 'Mismatch') + fact('Execution journal', journalMatch ? 'Match' : 'Mismatch') : ''}
  ${
    lines.length
      ? `<ul>${lines
@@ -626,7 +650,7 @@ function verifyPane(result, pending) {
  <div><h3>${pending ? 'Contacting Stellar Testnet…' : state[result.status]}</h3><small>${pending ? 'Reading the contract and receipts' : (result.ledger ? 'Ledger ' + qty(result.ledger) + ' · ' : '') + when(result.checkedAt)}</small></div></div>
  <p>The browser checks the selected evidence against a fresh response from Stellar RPC. No wallet or signature is needed.</p>
  ${result.results.map((r) => `<div class="verification"><i class="${r.status === 'verified' ? 'ok' : 'amber'}">${I(r.status === 'verified' ? 'circle' : 'alert', 20)}</i><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p></div></div>`).join('')}
- <p class="tiny">Receipts can age out of the RPC history. A missing record cannot be verified here. Testnet resets can also remove the contract.</p>
+ <p class="tiny">The browser checks Horizon if receipts expire from Stellar RPC. Testnet resets can also remove the contract.${e.contract === original?.contract ? ' ' + link('https://github.com/CreativesOnchain/ExitParity#run-a-new-case-locally', 'Check archived receipts offline') : ''}</p>
  ${pending ? '' : btn('verify', I('reset') + 'Verify again', 'btn outline wide')}`,
   );
 }
@@ -675,13 +699,13 @@ async function verify(show = true) {
   paintCheck();
 }
 
-function download() {
+function download(data = e, filename = 'exitparity-' + e.contract.slice(0, 8) + '.json') {
   const url = URL.createObjectURL(
-    new Blob([JSON.stringify(e, null, 2) + '\n'], { type: 'application/json' }),
+    new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }),
   );
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'exitparity-' + e.contract.slice(0, 8) + '.json';
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
@@ -885,6 +909,8 @@ async function go(b) {
       return;
     case 'download':
       return download();
+    case 'review':
+      return download(reviewCorrection(files, revisedNav), 'exitparity-local-review.json');
     case 'verify':
       return verify();
     case 'proof':
@@ -903,6 +929,7 @@ async function go(b) {
       return compare();
     case 'sample':
       preset = id;
+      revisedNav = id === 'fractional' ? '1.153456' : '10.80';
       files = { ...reconciliationSamples[id] };
       render();
       document
@@ -984,6 +1011,10 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('input', (event) => {
+  if (event.target.id === 'revised') {
+    revisedNav = event.target.value;
+    $('#report').innerHTML = reconciliationReport();
+  }
   if (['orders', 'controls', 'approved', 'executions'].includes(event.target.id)) {
     files[event.target.id] = event.target.value;
     $('#report').innerHTML = reconciliationReport();

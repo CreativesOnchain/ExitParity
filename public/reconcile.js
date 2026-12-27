@@ -262,6 +262,70 @@ export function reconcile(ordersCsv, controlsCsv, approvedCsv, executionsCsv) {
   else if (!journalMatch) status = 'journal_mismatch';
   return {
     ok, status, netZero, controlsMatch, bookMatch, journalMatch,
-    metrics, expected, issues, differences, rows,
+    metrics, expected, issues, differences, rows, journal,
   };
+}
+
+// Use the same order-level rounding as ExitParity::entitlement. A misplaced
+// payment cannot offset a different seller's shortfall, even on the same book.
+const moneyScale = 10_000_000n;
+function moneyAtoms(nav) {
+  const [whole, part] = nav.split('.');
+  return BigInt(whole) * moneyScale + BigInt(part.padEnd(7, '0'));
+}
+function money(value) {
+  const part = (value % moneyScale).toString().padStart(7, '0').replace(/0+$/, '');
+  return String(value / moneyScale) + (part ? '.' + part : '');
+}
+
+export function reviewCorrection(files, revised) {
+  const result = reconcile(files.orders, files.controls, files.approved, files.executions);
+  const { journal, ...checks } = result;
+  const report = {
+    scope: 'Unsigned local estimate in fictional THKD. No payment or authorization.',
+    decision: 'Hold',
+    checks,
+  };
+  if (!journal) return { ...report, reason: 'Fix the records to calculate the correction.' };
+  const { metrics, rows } = checks;
+  if (journal.metrics.book !== metrics.book || journal.metrics.nav !== metrics.nav)
+    return { ...report, reason: 'The file and journal must refer to the same book and original price.' };
+  if (journal.metrics.netUnits !== 0 || !journal.metrics.salesCount ||
+      !journal.rows.some((r) => r.route === 'direct'))
+    return { ...report, reason: 'The journal must include a direct seller and offsetting broker trades.' };
+  try {
+    const revisedNav = price(revised.trim(), 'Corrected price');
+    const delta = moneyAtoms(revisedNav) - moneyAtoms(metrics.nav);
+    if (delta <= 0n) throw Error('Enter a corrected price above ' + metrics.nav + '.');
+    const recipients = new Map();
+    function collect(book, field) {
+      for (const { id, customer, side, units } of book) {
+        if (side !== 'sell') continue;
+        const amount = (shareAtoms(String(units), 'Shares') * delta + ATOMS / 2n) / ATOMS;
+        if (amount === 0n) throw Error('Order ' + id + ' rounds to zero. The contract would reject this price.');
+        const key = id + ':' + customer;
+        if (!recipients.has(key)) recipients.set(key, { id, customer, incoming: 0n, expected: 0n });
+        recipients.get(key)[field] = amount;
+      }
+    }
+    collect(journal.rows, 'expected');
+    collect(rows, 'incoming');
+    let incomingTotal = 0n, journalTotal = 0n, short = 0n, excess = 0n;
+    const sellers = Array.from(recipients.values(), ({ id, customer, incoming, expected }) => {
+      incomingTotal += incoming;
+      journalTotal += expected;
+      if (incoming < expected) short += expected - incoming;
+      else excess += incoming - expected;
+      return { id, customer, incoming: money(incoming), expected: money(expected) };
+    });
+    return {
+      ...report,
+      decision: result.ok ? 'Ready for review' : 'Hold',
+      originalNav: metrics.nav, revisedNav, delta: money(delta),
+      incomingTotal: money(incomingTotal), journalTotal: money(journalTotal),
+      shortfall: money(short), excess: money(excess), sellers,
+    };
+  } catch (error) {
+    return { ...report, reason: error.message };
+  }
 }

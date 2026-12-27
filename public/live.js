@@ -32,7 +32,7 @@ const titles = {
   network: 'Stellar Testnet',
   contract: 'Deployed contract',
   transactions: 'Transaction receipts',
-  payments: 'Seller payments',
+  payments: 'Funding and seller payments',
   balances: 'Current balances',
   settlement: 'Settlement and original orders',
   evidence: 'Evidence file',
@@ -437,10 +437,10 @@ function transferEvents(sdk, tx) {
   return meta.value.sorobanMeta?.events || [];
 }
 
-function verifyPayment(sdk, tx, e, name) {
+function verifyTransfer(sdk, tx, e, id, from, to, amount) {
   if (tx.archived) {
     const op = tx.operations?.[0];
-    if (!op?.asset_balance_changes) partial('The archive has no asset changes for this payout.');
+    if (!op?.asset_balance_changes) partial('The archive has no asset changes for ' + id + '.');
     const changes = op.asset_balance_changes;
     const [change] = changes;
     requireMatch(
@@ -452,16 +452,16 @@ function verifyPayment(sdk, tx, e, name) {
         change.type === 'transfer' &&
         change.asset_code === 'THKD' &&
         change.asset_issuer === e.accounts.issuer &&
-        change.from === e.contract &&
-        change.to === e.accounts[name] &&
-        change.amount === (name === 'ada' ? '300.0037500' : '300.0000000'),
-      'Archived THKD transfer differs for ' + name + '.',
+        change.from === from &&
+        change.to === to &&
+        change.amount === amount / SCALE + '.' + String(amount % SCALE).padStart(7, '0'),
+      'Archived THKD transfer differs for ' + id + '.',
     );
     return;
   }
   const { scValToNative, StrKey } = sdk;
   const events = transferEvents(sdk, tx);
-  if (!events.length) partial('Payment events are unavailable in the RPC response.');
+  if (!events.length) partial('Testnet has no transfer events available for ' + id + '.');
   const transfers = events.filter(
     (event) =>
       event.type.name === 'contract' &&
@@ -469,13 +469,13 @@ function verifyPayment(sdk, tx, e, name) {
       StrKey.encodeContract(event.contractId.toBytes()) === e.assets.THKD.contract &&
       scValToNative(event.body.value.topics[0]) === 'transfer',
   );
-  requireMatch(transfers.length === 1, 'Expected exactly one THKD transfer for ' + name + '.');
+  requireMatch(transfers.length === 1, 'Expected exactly one THKD transfer for ' + id + '.');
   const { topics, data } = transfers[0].body.value;
   requireMatch(
-    scValToNative(topics[1]) === e.contract &&
-      scValToNative(topics[2]) === e.accounts[name] &&
-      scValToNative(data) === PAYOUT[name],
-    'THKD source, destination or amount differs for ' + name + '.',
+    scValToNative(topics[1]) === from &&
+      scValToNative(topics[2]) === to &&
+      scValToNative(data) === amount,
+    'THKD source, destination or amount differs for ' + id + '.',
   );
 }
 
@@ -586,7 +586,7 @@ export async function verifyLedger(e, options = {}) {
       envelopeXdr: older.envelope_xdr,
       createdAt: Date.parse(older.created_at) / 1000,
     };
-    if (tx.id === 'pay-ada' || tx.id === 'pay-bo')
+    if (tx.id === 'fund' || tx.id === 'pay-ada' || tx.id === 'pay-bo')
       entry.operations = (await archive(tx.hash, '/operations'))?._embedded?.records;
     return entry;
   }
@@ -598,17 +598,17 @@ export async function verifyLedger(e, options = {}) {
   if (identity.status !== 'verified') return finish();
   const { Account, Contract, TransactionBuilder, Asset, Keypair, Networks, xdr, scValToNative } = sdk;
   const contract = new Contract(e.contract);
-  async function view(method) {
+  async function view(target, method, ...args) {
     const tx = new TransactionBuilder(new Account(e.accounts.admin, '0'), {
       fee: '100',
       networkPassphrase: Networks.TESTNET,
     })
-      .addOperation(contract.call(method))
+      .addOperation(target.call(method, ...args))
       .setTimeout(30)
       .build();
     const sim = await rpc('simulateTransaction', { transaction: tx.toXDR() });
     if (sim.error || !sim.results?.[0]?.xdr)
-      unavailable('Contract view is unavailable for ' + method + '.');
+      partial('Contract view is unavailable for ' + method + '.');
     return scValToNative(xdr.ScVal.fromXdr(sim.results[0].xdr, 'base64'));
   }
   const readEntries = async (keys) => {
@@ -631,10 +631,16 @@ export async function verifyLedger(e, options = {}) {
   const final = e.stage === 'complete';
   const settlement = check('settlement', async () => {
     if (!final) partial('Settlement has not finished.');
-    const [state, orders, executions] = await Promise.all([
-      view('summary'),
-      view('orders'),
-      view('executions'),
+    const expected = [
+      ['ada', PAYOUT.ada],
+      ['bo', PAYOUT.bo],
+      ['chi', 0n],
+    ];
+    const [state, orders, executions, ...claims] = await Promise.all([
+      view(contract, 'summary'),
+      view(contract, 'orders'),
+      view(contract, 'executions'),
+      ...expected.map((_, i) => view(contract, 'claim', sdk.nativeToScVal(i + 1, { type: 'u32' }))),
     ]);
     requireMatch(
       state.admin === e.accounts.admin &&
@@ -656,7 +662,16 @@ export async function verifyLedger(e, options = {}) {
     );
     compareBook(e, orders);
     compareBook(e, executions);
-    return 'Both books and the reviewed price match. 600.00375 THKD paid, zero outstanding.';
+    for (const [i, [name, amount]] of expected.entries()) {
+      const claim = claims[i];
+      requireMatch(
+        claim?.recipient === e.accounts[name] &&
+          claim.amount === amount &&
+          claim.paid === (amount > 0n),
+        'Claim recipient, amount or paid status differs for ' + name + '.',
+      );
+    }
+    return 'Orders and reviewed price match. Ada and Bo are paid, Chi has no entitlement. Zero outstanding.';
   });
   const balances = check('balances', async () => {
     if (!final) partial('End-of-run balances are not available yet.');
@@ -676,7 +691,11 @@ export async function verifyLedger(e, options = {}) {
         }),
       ).toXdr('base64'),
     );
-    const entries = await readEntries(keys);
+    const [entries, vault] = await Promise.all([
+      readEntries(keys),
+      view(new Contract(e.assets.THKD.contract), 'balance', new sdk.Address(e.contract).toScVal()),
+    ]);
+    requireMatch(vault === 0n, 'The THKD vault has a nonzero balance. A later transfer could change this.');
     for (const [i, key] of keys.entries()) {
       const line = entries.get(key);
       const [role, code, units] = expected[i];
@@ -686,7 +705,7 @@ export async function verifyLedger(e, options = {}) {
         'Current ' + code + ' balance differs for ' + role + '. A later transfer could change this.',
       );
     }
-    return 'All six live trustlines match the expected final balances.';
+    return 'All six trustlines match. The THKD contract confirms the vault balance is zero.';
   });
 
   // Fetch real receipts once and reuse them for event checks. Older records can
@@ -747,22 +766,32 @@ export async function verifyLedger(e, options = {}) {
   });
   await transactions;
   await check('payments', async () => {
-    if (!final) partial('Both payout receipts are required.');
-    for (const name of ['ada', 'bo']) {
-      const id = 'pay-' + name;
-      requireMatch(
-        e.transactions.some((t) => t.id === id),
-        'The receipt is missing the payment for ' + name + '.',
-      );
+    if (!final) partial('Funding and both payout receipts are required.');
+    const transfers = [
+      ['fund', e.accounts.sponsor, e.contract, LIABILITY],
+      ['pay-ada', e.contract, e.accounts.ada, PAYOUT.ada],
+      ['pay-bo', e.contract, e.accounts.bo, PAYOUT.bo],
+    ];
+    // An unavailable earlier event must not hide a conflicting later transfer.
+    const missing = [];
+    for (const [id, from, to, amount] of transfers) {
       const tx = receipts.get(id);
-      if (!tx) partial('Could not retrieve both original payouts from Testnet history.');
-      verifyPayment(sdk, tx, e, name);
+      if (!tx) {
+        missing.push(id);
+        continue;
+      }
+      try {
+        verifyTransfer(sdk, tx, e, id, from, to, amount);
+      } catch (error) {
+        if (error.status !== 'partial') throw error;
+        missing.push(id);
+      }
     }
-    const source =
-      receipts.get('pay-ada').archived || receipts.get('pay-bo').archived
-        ? 'Testnet transaction records'
-        : 'Two THKD transfer events';
-    return source + ' confirm 300.00375 THKD to Ada and 300 THKD to Bo.';
+    if (missing.length) partial('Missing Testnet transfer evidence for ' + missing.join(', ') + '.');
+    const source = transfers.some(([id]) => receipts.get(id).archived)
+      ? 'Testnet transaction records'
+      : 'Three THKD transfer events';
+    return source + ' confirm 600.00375 funded, 300.00375 to Ada and 300 to Bo.';
   });
   await Promise.all([verifyContract, balances, settlement]);
   return finish();
