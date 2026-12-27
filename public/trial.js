@@ -1,4 +1,4 @@
-import { makeCase, pick, shuffled } from './trial-cases.js';
+import { makeCase, makePlan } from './trial-cases.js?v=3';
 
 const el = (id) => document.getElementById(id),
   val = (id) => el(id).value.trim() || 'No answer';
@@ -7,10 +7,7 @@ function show(panel) {
   window.scrollTo(0, 0);
   el(panel).querySelector('h1,h2')?.focus({ preventScroll: true });
 }
-const roundModes = pick(2) ? [true, false] : [false, true];
-const plan = roundModes.flatMap((assisted) =>
-  shuffled(['clean', 'pair', 'swap', 'shared']).map((kind) => ({ kind, assisted })),
-);
+const plan = makePlan();
 const labels = {
   clean: 'Files match',
   pair: 'Missing orders',
@@ -23,8 +20,8 @@ const renderTable = (title, lines) =>
   `<section><h2>${title}</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Client</th><th>Side</th><th>Units</th></tr></thead><tbody>${lines.map((r) => `<tr><td>${r.id}</td><td>${r.customer}${r.route === 'direct' ? ' · direct' : ''}</td><td>${r.side}</td><td>${r.units}</td></tr>`).join('')}</tbody></table></div></section>`;
 function draw() {
   const i = answers.length,
-    { kind, assisted } = plan[i];
-  const { locked, reference, rows, count, gross, totals, check, sellers, csv } = makeCase(kind, i);
+    { kind, assisted, sellerIds } = plan[i];
+  const { locked, reference, rows, count, gross, totals, check, sellers, csv } = makeCase(kind, i, sellerIds);
   const message = assisted
     ? check.ok
       ? 'The submitted totals and each order agree.'
@@ -32,9 +29,12 @@ function draw() {
     : 'Review the records yourself. No checker output for this case.';
   el('trialArea').innerHTML =
     `<div class="bar"><span class="tag">Review ${i + 1} / 8</span><small>${assisted ? 'With ExitParity' : 'Unaided review'}</small></div><div id="progress"><div style="width:${(100 * (i + 1)) / 8}%"></div></div>
-  <h1 tabindex="-1">Check the broker orders</h1><p class="sm">Broker totals · ${count} sell / ${count} buy · ${gross} units each side · 0 net · NAV 96.45</p>
+  <h1 tabindex="-1">Check the broker orders</h1><p class="sm">Broker reports ${count} sale${count === 1 ? '' : 's'} and ${count} purchase${count === 1 ? '' : 's'} · ${gross} shares each way · Price per share 96.45</p>
   <div class="cols">${renderTable('Incoming', rows)}${renderTable('Reference', reference)}${renderTable('Execution journal', locked)}</div>
   <div class="box sm ${assisted ? '' : 'faded'}">${message}</div>
+  <details class="sm"><summary>How to classify a mismatch</summary>
+    <p><b>Missing orders</b> means the incoming file omits trades that the reference includes. <b>Shared omission</b> means only the journal has those trades. Choose <b>Wrong recipient</b> if an order names the wrong client.</p>
+  </details>
   <fieldset><legend>What did you find in the incoming file?</legend><div class="choices">${Object.entries(
     labels,
   )
@@ -43,7 +43,7 @@ function draw() {
         `<label><input type="radio" name="verdict" value="${key}"> ${label}</label>`,
     )
     .join('')}</div></fieldset>
-  <fieldset><legend>Who are the two broker sellers in the execution journal?</legend><div class="choices">${['P1', 'P2', 'P3', 'P4'].map((id) => `<label><input type="checkbox" name="who" value="${id}"> ${id}</label>`).join('')}</div></fieldset>
+  <fieldset><legend>Which two clients sold through the broker? Use the execution journal.</legend><div class="choices">${['P1', 'P2', 'P3', 'P4'].map((id) => `<label><input type="checkbox" name="who" value="${id}"> ${id}</label>`).join('')}</div></fieldset>
   <div class="actions"><button class="main" id="confirm" disabled>Confirm review →</button><small id="tip">Choose one finding and two sellers.</small></div>
   <details style="margin-top:18px"><summary>Inspect fictional CSV files</summary>${[
     ['Broker orders', csv(rows)],
@@ -92,14 +92,17 @@ function draw() {
 }
 const sync = () => {
   el('start').disabled = !el('role').value || !el('experience').value;
+  el('startTip').hidden = !el('start').disabled;
 };
 el('experience').onchange = el('role').onchange = sync;
 sync();
 el('start').onclick = draw;
 el('finish').onclick = () => {
   let report = [
-    'ExitParity / v2 / private feedback / ' + new Date().toISOString(),
+    'ExitParity / v3 / private feedback / ' + new Date().toISOString(),
     'Fictional records. Self-reported role. No quote or attribution permission.',
+    'Each mode uses four different cases. Full credit requires the finding and both sellers.',
+    'Timings include reading and response time. This exercise cannot establish production savings.',
     'Role • ' + val('role'),
     'Experience • ' + val('experience'),
     'Prior control • ' + val('baseline'),

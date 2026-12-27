@@ -56,7 +56,10 @@ export async function challenge(
     xdr,
     scValToNative,
   } = sdk;
-  const rows = alter(e.orders, kind, e.accounts.sponsor);
+  // Check files supplies an already selected sample price. It needs the
+  // unmodified verify_price call, unlike the two deliberately altered prices.
+  const candidatePrice = kind === 'verify_price';
+  const rows = alter(e.orders, candidatePrice ? 'original' : kind, e.accounts.sponsor);
   const book = xdr.ScVal.scvVec(
     rows.map((o) =>
       val(
@@ -80,7 +83,7 @@ export async function challenge(
     ),
   );
   const contract = new Contract(e.contract);
-  const priceCheck = kind === 'wrong_date' || kind === 'wrong_price';
+  const priceCheck = candidatePrice || kind === 'wrong_date' || kind === 'wrong_price';
   let op;
   if (priceCheck) {
     const key = kind === 'wrong_date' ? e.caseId.replace('02-23', '02-24') : e.caseId;
@@ -122,7 +125,7 @@ export async function challenge(
     accepted = scValToNative(xdr.ScVal.fromXdr(result.results[0].xdr, 'base64')) === true;
   }
   const errorCode = kind === 'replay' ? 11 : priceCheck ? 13 : 6;
-  const expected = kind === 'original' ? accepted : number === errorCode;
+  const expected = kind === 'original' || candidatePrice ? accepted : number === errorCode;
   const errors = {
     6: 'BookMismatch · #6',
     11: 'AlreadyPaid · #11',
@@ -130,13 +133,14 @@ export async function challenge(
   };
   return {
     ledger: result.latestLedger,
+    accepted,
     expected,
     refused: !!number,
     number,
     detail: number
       ? errors[number] ?? 'Contract error #' + number
       : accepted
-        ? 'Original orders confirmed'
+        ? candidatePrice ? 'Approved price confirmed' : 'Original orders confirmed'
         : 'Call returned without an error',
   };
 }

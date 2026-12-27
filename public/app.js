@@ -1,8 +1,9 @@
 import { icon as I, strands } from './icons.js';
-import { challenge, alter, challenges } from './challenge.js';
+import { challenge, alter, challenges } from './challenge.js?v=signed1';
 import { verifyLedger } from './live.js';
 
 import { reviewCorrection, reconciliationSamples } from './reconcile.js';
+import { stellarFiles, swappedFiles, checkSigned, stellarReview } from './check-signed.js';
 const $ = (x) => document.querySelector(x);
 const main = $('#main'),
   dialog = $('#drawer'),
@@ -125,11 +126,7 @@ function render() {
     Object.entries(captions)
       .map(([k, v]) => `<a href="#${k}" ${active === k ? 'aria-current="page"' : ''}>${v}</a>`)
       .join('');
-  $('#run').innerHTML = runState?.busy
-    ? '<i class="spin"></i>Running…'
-    : runState?.evidence
-      ? I('layers', 16) + 'My run'
-      : I('plus', 17) + 'New run';
+  paintRunButton();
   document.title = 'ExitParity · ' + (active === 'home' ? 'Find and pay underpaid fund investors' : captions[active]);
   if (!e) return;
   const banner =
@@ -145,8 +142,8 @@ const video = movie.querySelector('video');
 function watchDemo() {
   if (!video.hasAttribute('src')) {
     video.src = location.protocol === 'file:'
-      ? 'https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=voice1'
-      : './walkthrough.mp4?v=voice1';
+      ? 'https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=proof2'
+      : './walkthrough.mp4?v=proof2';
   }
   movie.showModal();
   video.play().catch(() => {
@@ -260,7 +257,7 @@ function overview() {
       <div class="math-line">${qty(broker.units)} shares × ${fmt(delta)} more per share</div>
       <div class="proofstate" role="status">${readout()}</div>
       <h2>Why did the seller get paid?</h2>
-      <p>Bo Chen sold ${qty(broker.units)} shares at ${fmt(e.price)}. The correct price was ${fmt(e.correctedPrice)}. ExitParity used the original sale to pay Bo the difference in THKD, a test token with no cash value.</p>
+      <p>Bo Chen sold ${qty(broker.units)} shares at ${fmt(e.price)}. The correct price was ${fmt(e.correctedPrice)}. Chi bought the same number of shares. The broker’s balance stayed flat, but Bo was owed ${qty(charge(broker))} THKD in test tokens.</p>
       <div class="decision">${btn('swap', I('swap', 20) + 'Swap buyer and seller', 'btn primary swap')}
       ${btn('more', 'View breakdown ' + I('down', 17), 'btn more')}</div>
     </div>
@@ -279,10 +276,12 @@ function overview() {
    <div class="row summary wrapsmall">${btn('contract', I('lock', 16) + 'Contract ' + esc(short(e.contract)), 'link')}<a href="#ledger" class="link">${e.transactions.length} transactions ${I('arrow', 16)}</a>${btn('checks', e.checks.length + ' simulated rejections ' + I('arrow', 16), 'link')}</div>
   </section>
   <section class="context">
-    <h2>Who does the fund owe?</h2>
-    <div><p>A transfer agent sees one broker balance. It can stay flat while customers come and go. ExitParity locks the individual trades before a price correction so the agent can reach sellers who already left.</p>
-    <p>These are fictional investors and test assets. The price change comes from a published fund notice. ${btn('basis', 'See the sources ' + I('external', 14), 'link')}</p>
-    <a class="link" href="#reconcile">Check a sample broker file ${I('arrow', 16)}</a><p>${link('./trial.html', 'Take the operator trial')} · ${link('./market.html', 'Explore market evidence')}</p></div>
+    <div><div class="eyeline">Why Stellar</div><h2>What if the seller can’t receive payment?</h2></div>
+    <div><p>In this example, Bo’s account couldn’t accept THKD. The attempted transfer failed in simulation. The contract kept his ${qty(charge(broker))} THKD in reserve while Ada got paid.</p>
+    <p>Once Bo enabled the token, anyone could retry. Only Bo’s original wallet could receive the payment. The contract rejected a second request in simulation.</p>
+    <div class="proof-links">${btn('step:6', 'Replay the blocked payment '+I('arrow',16),'link')}${btn('signed', 'Check these orders on Stellar '+I('arrow',16),'link')}</div>
+    <p>Fictional trades, real Testnet transfers. ${btn('basis','See the published price correction','link')}</p>
+    <p>${link('./trial.html', 'Take the operator trial')} · ${link('./market.html', 'Explore market evidence')}</p></div>
   </section>`;
   return record;
 }
@@ -330,7 +329,8 @@ function comparison() {
  ${table(['THKD', 'Original', 'Swapped'], e.orders.map((o, i) => `<tr><td>${esc(shownName(o))}</td><td>${qty(charge(o))}</td><td class="${o.side !== rows[i].side ? 'edit' : ''}">${qty(charge(rows[i]))}</td></tr>`).join('') + `<tr><td>Total due</td><td>${total(e.orders)}</td><td>${total(rows)}</td></tr><tr><td>Broker net</td><td>${net(e.orders)} units</td><td>${net(rows)} units</td></tr><tr><td>Soroban</td><td>${result(pair?.[0])}</td><td>${result(pair?.[1])}</td></tr>`, 'compare')}
  <div role="status">${pair ? `<div class="result ${matched ? 'good' : 'warn'}"><b>${I(matched ? 'shield' : 'alert')}${matched ? 'Swap blocked · BookMismatch #6' : error?.error ? 'Check incomplete' : 'Unexpected contract response'}</b><p>${matched ? 'The contract accepted the approved trades and rejected the swap. Only Bo can receive this order’s payout.' : esc(error?.detail)}</p></div>` : ''}</div>
  <p class="tiny">Two live Stellar Testnet simulations. No signatures or transfers. Amounts show who would be owed money under each file.</p>
- <a href="#lab" class="btn primary wide" data-action="close">Try another change ${I('arrow', 17)}</a>
+ ${btn('signed', 'Check the same file on Stellar ' + I('arrow',17), 'btn primary wide')}
+ <a href="#lab" class="btn outline wide" data-action="close">Try another change ${I('arrow', 17)}</a>
  ${pair ? btn('swap', I('reset') + 'Run both again', 'btn outline wide') : ''}`,
   );
 }
@@ -352,6 +352,7 @@ async function compare() {
 }
 
 const sampleNames = {
+  stellar: 'Stellar example',
   clean: 'Matched files',
   missing: 'Missing pair',
   shared: 'Shared omission',
@@ -360,9 +361,67 @@ const sampleNames = {
   duplicate: 'Duplicate ID',
   malformed: 'Bad quantity',
 };
-let preset = 'missing',
+let preset = 'shared',
   revisedNav = '10.80',
-  files = { ...reconciliationSamples.missing };
+  files = { ...reconciliationSamples.shared },
+  fileCheck = null,
+  fileVersion = 0;
+function resetFileCheck() {
+  fileCheck = null;
+  fileVersion++;
+}
+function chooseFile(id, swapped = false) {
+  resetFileCheck();
+  preset = id;
+  revisedNav = id === 'fractional' ? '1.153456' : '10.80';
+  files = id === 'stellar'
+    ? (swapped ? swappedFiles(e) : stellarFiles(e))
+    : { ...reconciliationSamples[id] };
+}
+function signedPanel() {
+  const busy = fileCheck?.status === 'checking';
+  const title = {
+    matched: 'Orders and price confirmed',
+    rejected: 'Stellar rejected the change',
+    local: 'Local review only',
+    unavailable: 'Check incomplete',
+  }[fileCheck?.status];
+  const row = (label, check) => check
+    ? `<span>${label} <b>${check.accepted ? 'Matched' : 'Rejected #' + check.number}</b> · Ledger ${qty(check.ledger)}</span>` : '';
+  return `<div class="signed-box">
+    <div class="signed-actions">
+      ${btn('check-file',busy ? '<i class="spin"></i>Checking…' : I('shield',17)+'Check on Stellar','btn primary',busy ? 'disabled' : '')}
+      ${btn('flip-file',I('swap',16)+'Swap buyer and seller','btn outline')}
+      ${btn('reset-file',I('reset',15)+'Restore original','link')}
+    </div>
+    <div class="signed-status" role="status">
+      ${title ? `<div class="file-verdict ${fileCheck.status}"><b>${title}</b>
+        <p>${esc(fileCheck.detail)}</p>
+        <div class="check-rows">${row('Orders',fileCheck.book)}${row('Price',fileCheck.price)}</div>
+        ${fileCheck.status === 'matched' ? btn('verify','Verify the actual payments '+I('arrow',15),'link') : ''}</div>`
+        : `<span>${busy ? 'Running two read-only Testnet simulations…' : 'Only the public demo orders and prices can be checked on Testnet. Your CSV stays in this tab.'}</span>`}
+    </div>
+  </div>`;
+}
+async function runFileCheck() {
+  if (preset !== 'stellar' || fileCheck?.status === 'checking') return;
+  const version = ++fileVersion;
+  const source = e;
+  fileCheck = { status: 'checking' };
+  $('#signed').innerHTML = signedPanel();
+  let result;
+  try {
+    result = await checkSigned(source, { ...files }, revisedNav);
+  } catch {
+    result = { status:'unavailable',detail:'Could not verify this example. Restore it and try again.' };
+  }
+  if (version !== fileVersion || source !== e) return;
+  fileCheck = result;
+  if (active === 'reconcile' && $('#signed')) {
+    $('#signed').innerHTML = signedPanel();
+    $('#report').innerHTML = reconciliationReport();
+  }
+}
 function reconcileView() {
   return (
     title(
@@ -375,9 +434,10 @@ function reconcileView() {
     )
       .map(([k, v]) => btn('sample:' + k, v, 'seg', `aria-pressed="${preset === k}"`))
       .join('')}</div>
- <p>${preset === 'shared' ? 'Three files agree, but the trade journal shows a missing sale. Dee sold 4,000 shares. At 0.03 more per share, how much is Dee owed?' : preset === 'fractional' ? 'One order includes 10,000.00001 shares. Each payment rounds separately to the nearest token unit.' : preset === 'swap' ? 'The file lists the buyer as the seller. The total stays the same. Compare the individual payments.' : 'In this separate example, one customer sells 4,000 shares and another buys them. If both trades disappear, the broker’s balance still looks right.'}</p>
+ <p>${preset === 'stellar' ? 'These are the three orders from Example. Check them on Stellar, then swap the buyer and seller and check again. Or change the corrected price from 10.80 to 10.81.' : preset === 'shared' ? 'In this separate example, three files agree. Only the trade journal includes Dee’s sale of 4,000 shares. Try changing the corrected price to 10.81.' : preset === 'fractional' ? 'One order includes 10,000.00001 shares. Each payment rounds separately to the nearest token unit.' : preset === 'swap' ? 'The file lists the buyer as the seller. The total stays the same. Compare the individual payments.' : 'In this separate example, one customer sells 4,000 shares and another buys them. If both trades disappear, the broker’s balance still looks right.'}</p>
+ ${preset === 'stellar' ? `<div id="signed">${signedPanel()}</div>` : ''}
  <div class="inputs">
- <section class="files"><h2>Broker orders</h2>
+ <section class="files"><h2>${preset === 'stellar' ? 'Example orders' : 'Broker orders'}</h2>
  <div class="navinput"><label for="revised">Corrected price (THKD)</label><input id="revised" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="17" value="${esc(revisedNav)}"></div>
  <label for="orders">Paste or edit fictional CSV. All four files stay in this tab.</label>
  <textarea id="orders" spellcheck="false" autocomplete="off" maxlength="10000" rows="8" wrap="off">${esc(files.orders)}</textarea>
@@ -409,8 +469,11 @@ function impactReport(report) {
     <div class="row wrapsmall"><span>Local estimate · No payment</span>${btn('review', I('download', 15) + 'Export review', 'link')}</div>
   </div>`;
 }
+function currentReview() {
+  return preset === 'stellar' ? stellarReview(e,files,revisedNav,fileCheck) : reviewCorrection(files,revisedNav);
+}
 function reconciliationReport() {
-  const report = reviewCorrection(files, revisedNav);
+  const report = currentReview();
   const {
     ok,
     status,
@@ -424,14 +487,16 @@ function reconciliationReport() {
   } = report.checks;
   const name = ok && report.reason ? 'Review the price' : {
     invalid: 'Fix the file',
-    ready: 'Ready for review',
+    ready: preset === 'stellar' ? 'Local files agree' : 'Ready for review',
     controls_failed: 'Hold for reconciliation',
     book_mismatch: 'Hold for review',
     journal_mismatch: 'Journal mismatch',
   }[status];
   const lines = [...issues, ...differences];
-  const ready = ok && !report.reason;
-  return `<div class="row wrapsmall"><h2>${name}</h2>${label(ready ? 'Matched' : 'On hold', ready ? 'mint' : 'gold', ready ? 'check' : 'alert')}</div>
+  const ready = report.decision !== 'Hold';
+  const awaiting = report.stellar && ok && !report.reason && ['unchecked','checking'].includes(report.stellar.status);
+  return `<div class="row wrapsmall"><h2>${name}</h2>${label(ready ? 'Matched' : awaiting ? 'Awaiting Stellar' : 'On hold', ready ? 'mint' : 'gold', ready ? 'check' : 'alert')}</div>
+ ${report.stellar?.status === 'rejected' && ok ? '<p>The file totals agree, but this price was never approved. Restore 10.80 before checking again.</p>' : ''}
  ${impactReport(report)}
  ${status !== 'invalid' ? fact('Broker totals', controlsMatch ? 'Match' : 'Mismatch') + fact('Reference orders', bookMatch ? 'Match' : 'Mismatch') + fact('Execution journal', journalMatch ? 'Match' : 'Mismatch') : ''}
  ${
@@ -730,6 +795,18 @@ function basis() {
   );
 }
 
+function receiptSummary(confirmed) {
+  const final = e.snapshots.at(-1);
+  const receiptRow = (id, name, value) =>
+    btn('tx:' + id, `<span>${esc(name)}</span><b>${qty(value)} THKD ${I('chev',16)}</b>`, 'receipt-row');
+  return `<div class="proof-receipts">
+    <strong>${confirmed ? 'Verified transfers' : 'Recorded transfers · Not verified live'}</strong>
+    ${receiptRow('fund','Reserve funded',e.snapshots.find(s => s.stage === 'fund').reserve)}
+    ${e.orders.filter(paid).map(o => receiptRow(o.route === 'direct' ? 'pay-ada' : 'pay-bo',shownName(o),charge(o))).join('')}
+    <div class="receipt-balance">Still owed <b>${qty(final.owed)} THKD</b></div>
+    ${btn('contract', I('lock',15) + 'Contract ' + esc(short(e.contract)), 'link')}
+  </div>`;
+}
 function verifyPane(result, pending) {
   const state = {
     verified: 'Verified on Stellar',
@@ -742,7 +819,9 @@ function verifyPane(result, pending) {
     'Verify on Stellar',
     `<div class="verifyBox ${pending ? '' : result.status}">${pending ? '<i class="spin"></i>' : I(result.status === 'verified' ? 'shield' : 'info', 25)}
  <div><h3>${pending ? 'Contacting Stellar Testnet…' : state[result.status]}</h3><small>${pending ? 'Reading the contract and receipts' : (result.ledger ? 'Ledger ' + qty(result.ledger) + ' · ' : '') + when(result.checkedAt)}</small></div></div>
- <p>The browser checks the selected evidence against a fresh response from Stellar RPC. No wallet or signature is needed.</p>
+ ${receiptSummary(!pending && result.status === 'verified')}
+ <p>${pending ? 'Checking live balances, transfers and receipts on Stellar Testnet…' : result.status === 'verified' ? 'Select an amount to open its transaction. The buyer received no seller payment.' : 'The amounts above come from the saved record. Review the live checks below before relying on it.'}</p>
+ ${!pending && result.status !== 'verified' ? btn('run', 'Start a fresh Testnet run ' + I('arrow',16),'btn outline wide') : ''}
  ${result.results.map((r) => `<div class="verification"><i class="${r.status === 'verified' ? 'ok' : 'amber'}">${I(r.status === 'verified' ? 'circle' : 'alert', 20)}</i><div><b>${esc(r.title)}</b><p>${esc(r.detail)}</p></div></div>`).join('')}
  <p class="tiny">The browser checks Horizon if receipts expire from Stellar RPC. Testnet resets can also remove the contract.${e.contract === original?.contract ? ' ' + link('https://github.com/CreativesOnchain/ExitParity#run-a-new-case-locally', 'Check archived receipts offline') : ''}</p>
  ${pending ? '' : btn('verify', I('reset') + 'Verify again', 'btn outline wide')}`,
@@ -841,17 +920,21 @@ function runPane() {
  ${ev ? `<p class="tiny">${ev.transactions.length} confirmed transactions · ${ev.checks.length} simulated rejections</p>` : ''}
  ${ev?.contract ? link(explorer('contract', ev.contract), 'Inspect new contract') : ''}
  ${s.busy ? '' : final ? btn('use', 'Open completed run ' + I('arrow'), 'btn primary wide') + btn('start:complete:new', I('plus') + 'Run another case', 'btn outline wide') : btn('start:complete', I('play', 15) + (s.stage ? 'Resume to completion' : 'Run all stages'), 'btn primary wide') + (next ? btn('start:' + next[0], 'Next · ' + next[1], 'btn outline wide') : '') + (s.error ? btn('start:complete:new', 'Start over', 'btn outline wide') : '')}`
-     : `<div class="box">Fresh deployments require the local runner. From the source folder, start the app with Node 24 and pnpm 11.</div><pre>pnpm install --frozen-lockfile\npnpm start</pre><p>Open <code>http://127.0.0.1:4786</code> and select New run. The contract build is included.</p><p>You can verify the current case and challenge its records here without deploying another contract.</p>
+     : `<div class="box">You’re in the read-only viewer. For a fresh deployment, use the hosted example or start the full runner locally.</div>${link('https://creativesonchain.github.io/ExitParity/#overview','Open hosted example','btn outline wide')}<pre>pnpm install --frozen-lockfile\npnpm start</pre><p>Open <code>http://127.0.0.1:4786</code> and select Example → New run. The contract build is included.</p><p>You can verify the current case and challenge its records here without deploying another contract.</p>
  ${btn('verify', I('shield') + 'Verify existing case', 'btn primary wide')}`
  }`,
   );
 }
-function updateSession() {
+function paintRunButton() {
+  document.body.classList.toggle('has-run', !!(runState?.busy || runState?.evidence || runState?.error));
   $('#run').innerHTML = runState?.busy
     ? '<i class="spin"></i>Running…'
     : runState?.evidence
       ? I('layers', 16) + 'My run'
       : I('plus', 17) + 'New run';
+}
+function updateSession() {
+  paintRunButton();
   if (currentDialog === 'run') runPane();
   clearTimeout(runTimer);
   if (runState?.busy && !runState.browser)
@@ -948,6 +1031,7 @@ async function launch(stage, fresh) {
 }
 function use(record) {
   if (!record || record.stage !== 'complete') return;
+  resetFileCheck();
   closePane();
   e = record;
   sequence++;
@@ -1011,7 +1095,7 @@ async function go(b) {
     case 'download':
       return download();
     case 'review':
-      return download(reviewCorrection(files, revisedNav), 'exitparity-local-review.json');
+      return download(currentReview(), 'exitparity-local-review.json');
     case 'verify':
       return verify();
     case 'proof':
@@ -1028,10 +1112,24 @@ async function go(b) {
     }
     case 'swap':
       return compare();
+    case 'signed':
+      closePane();
+      chooseFile('stellar');
+      location.hash = 'reconcile';
+      return;
+    case 'check-file':
+      return runFileCheck();
+    case 'flip-file':
+    case 'reset-file':
+      if (cmd === 'flip-file') {
+        resetFileCheck();
+        files = swappedFiles(e);
+      } else chooseFile('stellar');
+      render();
+      document.querySelector('[data-action="check-file"]').focus({ preventScroll: true });
+      return;
     case 'sample':
-      preset = id;
-      revisedNav = id === 'fractional' ? '1.153456' : '10.80';
-      files = { ...reconciliationSamples[id] };
+      chooseFile(id);
       render();
       document
         .querySelector('[data-action="sample:' + preset + '"]')
@@ -1112,6 +1210,10 @@ document.addEventListener('keydown', (event) => {
   }
 });
 document.addEventListener('input', (event) => {
+  if (['orders', 'controls', 'approved', 'executions', 'revised'].includes(event.target.id)) {
+    resetFileCheck();
+    if ($('#signed')) $('#signed').innerHTML = signedPanel();
+  }
   if (event.target.id === 'revised') {
     revisedNav = event.target.value;
     $('#report').innerHTML = reconciliationReport();
@@ -1120,7 +1222,7 @@ document.addEventListener('input', (event) => {
     files[event.target.id] = event.target.value;
     $('#report').innerHTML = reconciliationReport();
     document
-      .querySelectorAll('.scenarios button')
+      .querySelectorAll('.scenarios button:not([data-action="sample:stellar"])')
       .forEach((node) => node.setAttribute('aria-pressed', 'false'));
   }
   if (event.target.id === 'search') {
@@ -1132,7 +1234,8 @@ window.addEventListener('hashchange', () => {
   $('#walkthrough').close();
   closePane();
   render();
-  if (active === 'overview' && !pendingChecks && !verified) verify(false);
+  if (active === 'overview' && !pendingChecks &&
+      (!verified || verified.status !== 'verified' || Date.now() - Date.parse(verified.checkedAt) > 300000)) verify(false);
   updateSession();
   window.scrollTo(0, 0);
 });

@@ -2238,4 +2238,39 @@ progress {
   .spot h1 {font-size:clamp(16px,4.9vw,23px)}
   .movie-foot {font-size:11px; padding:0 12px}
 }
+/* Public example checks and transfer drill-down. */
+.home-page.has-run #run {display:inline-flex}
+.home-page.has-run .sources {display:none}
+.context .eyeline {margin-bottom:13px;justify-content:flex-start}
+.proof-links {display:flex;flex-wrap:wrap;gap:15px 24px;margin-bottom:24px}
+.proof-receipts {margin:23px 0 15px;font-size:14px}
+.proof-receipts>strong {display:block;margin-bottom:5px}
+.receipt-row,.receipt-balance {
+  display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;
+  border-bottom:1px solid var(--line);min-height:46px;text-align:left
+}
+.receipt-row b {font-weight:590;display:flex;align-items:center;gap:5px;color:var(--accent);white-space:nowrap}
+.receipt-row:hover {background:var(--hover)}
+.receipt-balance {border:0;padding-right:21px}
+.proof-receipts .link {font-size:13px;margin-top:6px}
+.signed-box {margin-bottom:24px;border-block:1px solid #d6dff7;background:#f4f7ff;padding:21px 24px}
+.signed-actions,.check-rows {display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.signed-actions .outline {background:white}
+.signed-actions .link {font-size:14px;min-height:40px}
+.signed-status {color:var(--muted);margin-top:12px}
+.file-verdict {padding-top:14px;border-top:1px solid #d6dff7}
+.file-verdict>b {font-size:19px;color:var(--gold);letter-spacing:-.035em}
+.file-verdict.matched>b {color:var(--green)}
+.file-verdict p {margin:5px 0}
+.check-rows {color:var(--ink);gap:3px 25px;font-size:14px}
+.file-verdict .link {margin-top:12px}
+.reconcile .scenarios .seg {padding-inline:13px}
+@media(max-width:640px) {
+  .signed-box {padding:16px}
+  .signed-actions {gap:8px}
+  .signed-actions .btn {width:100%}
+  .signed-actions .link {min-height:36px}
+  .proof-receipts {font-size:13px}
+  .reconcile .scenarios .seg {font-size:12.5px;padding:9px 11px}
+}
 .equation b {overflow-wrap:anywhere}

@@ -230,7 +230,7 @@
         </label>
         <div class="actions">
           <button class="main" id="start" disabled>Start review →</button
-          ><small>Choose both options to begin</small>
+          ><small id="startTip">Choose both options to begin</small>
         </div>
       </article>
       <section id="trialArea" hidden></section>
@@ -242,9 +242,11 @@
           a single export. A customer has already closed their account. What independent record or
           payment confirmation would you still require?
         </p>
+        <p class="muted">Feedback is optional. You can go straight to your results.</p>
         <label>Your next check<textarea rows="2" id="gap" maxlength="450"></textarea></label>
         <label
           >How did this compare with your current controls?<select id="use">
+            <option value="">Choose an answer (optional)</option>
             <option>Unable to assess</option>
             <option>Already covered with less effort</option>
             <option>Already covered but hard to evidence</option>
@@ -262,6 +264,7 @@
         </label>
         <label
           >What next step, if any, would you take?<select id="nextstep">
+            <option value="">Choose an answer (optional)</option>
             <option>No commitment</option>
             <option>Decline further testing</option>
             <option>Give more feedback</option>
@@ -285,6 +288,8 @@
       <article id="results" hidden>
         <div class="tag">Session results &nbsp; / &nbsp; Private</div>
         <h2 tabindex="-1">What the records showed</h2>
+        <p>Full credit requires the right finding and both broker sellers. A false match clears
+          a faulty file. A false hold flags a clean file. “Unsure” counts separately.</p>
         <div id="scores"></div>
         <p>
           The checker compares the files it receives. A separately sourced journal can reveal a pair
@@ -308,7 +313,7 @@
         </p>
       </article>
       <footer>
-        <a href="./#overview">← Payment example</a><span>ExitParity · Local review, version 2</span
+        <a href="./#overview">← Payment example</a><span>ExitParity · Local review, version 3</span
         ><a
           href="https://github.com/CreativesOnchain/ExitParity/blob/main/public/reconcile.js"
           target="_blank"
@@ -317,6 +322,6 @@
         >
       </footer>
     </main>
-    <script type="module" src="./trial.js"></script>
+    <script type="module" src="./trial.js?v=3"></script>
   </body>
 </html>

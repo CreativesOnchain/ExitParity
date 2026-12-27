@@ -14,7 +14,7 @@ const mod = (name, names) =>
   'const {' +
   names +
   '}=(()=>{\n' +
-  source(name).replace(/^export /gm, '') +
+  source(name).replace(/^import .*;$/gm, '').replace(/^export /gm, '') +
   '\nreturn {' +
   names +
   '}})();\n';
@@ -24,6 +24,7 @@ const app =
   mod('challenge.js', 'challenge,alter,challenges') +
   mod('live.js', 'verifyLedger') +
   mod('reconcile.js', 'reviewCorrection,reconciliationSamples') +
+  mod('check-signed.js', 'stellarFiles,swappedFiles,checkSigned,stellarReview') +
   source('app.js').replace(/^import .*;$/gm, '');
 const licenses = ['stellar-sdk', 'inter', 'manrope']
   .map((n) => source('vendor/' + n + '.LICENSE.txt'))

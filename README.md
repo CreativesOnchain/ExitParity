@@ -2,9 +2,13 @@
 
 **Find investors who were paid too little.**
 
-[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the narrated demo with captions](https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=voice1) · [Check files](https://creativesonchain.github.io/ExitParity/#reconcile) · [Receipts](https://creativesonchain.github.io/ExitParity/#ledger) · [Market evidence](https://creativesonchain.github.io/ExitParity/market.html) · [Operator trial](https://creativesonchain.github.io/ExitParity/trial.html)
+[Open ExitParity](https://creativesonchain.github.io/ExitParity/) · [Watch the narrated demo with captions](https://creativesonchain.github.io/ExitParity/walkthrough.mp4?v=proof2) · [Check files](https://creativesonchain.github.io/ExitParity/#reconcile) · [Receipts](https://creativesonchain.github.io/ExitParity/#ledger) · [Market evidence](https://creativesonchain.github.io/ExitParity/market.html) · [Operator trial](https://creativesonchain.github.io/ExitParity/trial.html)
 
 When a fund corrects its price, the transfer agent needs to find and pay investors who sold at the old price, even if they’ve already left the fund. A broker’s total can hide who sold.
+
+**Run from a fresh clone** with Node 24. From the repository root, run `node server.mjs --read-only` and open [localhost](http://127.0.0.1:4786). No package installation or wallet is required for the viewer. [Deploy a fresh case](#run-a-new-case-locally) for the full signing workflow.
+
+**Try the contract in under a minute.** Choose [Check files](https://creativesonchain.github.io/ExitParity/#reconcile) → **Stellar example → Check on Stellar**. Click **Swap buyer and seller**, then check again. The total is unchanged, but 300 would go to the wrong person. The contract rejects the orders. Choose **Restore original**, enter **10.81** and check again. The orders match and the price fails.
 
 Suppose you sold 10,000 shares at 10.77 each. The correct price was 10.80. You were underpaid by 0.03 per share, so the fund owes you **10,000 × 0.03 = 300**. Here the amounts are in **THKD**, a Stellar Testnet token with no cash value.
 
@@ -13,6 +17,12 @@ In the [worked example](https://creativesonchain.github.io/ExitParity/#overview)
 The [Calvert order, ¶¶17–21](https://www.sec.gov/files/litigation/admin/2016/ia-4554.pdf#page=5) describes the consequences of netting in a real compensation exercise. [Spiko’s omnibus account model](https://docs.spiko.io/embedded/distribute_with_your_license/with_omnibus_account/omnibus_account/) illustrates where the customer records sit. Our case is synthetic and uses an upward correction. The original Calvert case involved overvaluation.
 
 [![ExitParity shows a sample sale and how a price correction adds up to 300 test tokens](docs/settlement.png)](https://creativesonchain.github.io/ExitParity/)
+
+## Who would use it?
+
+The first user is the transfer agent responsible for closing an intermediary’s correction batch. The broker has the underlying orders. The fund administrator approves the price. If their separate systems already deliver a recipient-level payment receipt and safely retry blocked transfers, a new contract adds little. The proposed pilot targets a gap between these systems.
+
+A [fund accounting agreement filed with the SEC](https://www.sec.gov/Archives/edgar/data/313212/000031321217000073/bnymello-renewedevery10years.htm) describes reimbursing full exits after a material underpricing and correcting investors in pooled accounts. Its thresholds are specific to that agreement. ExitParity starts after the fund has determined eligibility. No institution has independently validated the demo or committed to adopt it.
 
 ## Try to pay the wrong person
 
@@ -35,7 +45,7 @@ The swapped file is a test input. Only Ada and Bo were paid. A reviewer signs th
 
 1. The **[payment example](https://creativesonchain.github.io/ExitParity/#overview)** opens with Bo’s payment. The browser checks the case automatically. When all six checks pass, select **Verified on Stellar** to inspect them. Choose **View breakdown → Bo Chen → Open payment receipt** to inspect the actual payment. **Replay case** steps through nine recorded states, including the temporary trustline failure.
 2. **[Challenge](https://creativesonchain.github.io/ExitParity/#lab)** tests a wrong date and a substituted price against the signed revision. Both return `PriceMismatch #13`. You can also swap two traders, redirect a payment, omit a pair, repeat a paid claim or restore the original orders. Read-only simulations move no funds.
-3. **[Check files](https://creativesonchain.github.io/ExitParity/#reconcile)** uses a separate five-order example. Choose **Shared omission**. Three records agree, but the journal exposes two missing orders. Dee would be short **120 THKD**. Change the corrected price to 10.81 and the gap rises to 160. Choose **Swapped roles** and the total stays at 720 while 300 goes to the wrong person. **Export review** saves the comparison as unsigned JSON. No editable file is uploaded or signed.
+3. **[Check files](https://creativesonchain.github.io/ExitParity/#reconcile)** opens with **Shared omission**, a separate five-order example. Three records agree, but the journal exposes two missing orders. Dee would be short **120 THKD**. Change the corrected price to 10.81 and the gap rises to 160. Choose **Swapped roles** and the total stays at 720 while 300 goes to the wrong person. **Export review** saves the comparison as unsigned JSON. For **Stellar example** only, an explicit check reconstructs public demo inputs for two unsigned contract simulations. Original or swapped orders and 10.80 or 10.81 are supported. Arbitrary edits stay local. No raw CSV is uploaded or signed.
 4. The **[Receipts](https://creativesonchain.github.io/ExitParity/#ledger)** page shows 16 confirmed transactions and 11 recorded simulated refusals separately. Export the public record from the breakdown. The historical refusals can be reproduced at their original stages in a new run.
 5. **[Evidence](https://creativesonchain.github.io/ExitParity/market.html)** links to the original notices and agreements. Explore all 231 price observations, then try the [operator study](https://creativesonchain.github.io/ExitParity/trial.html) with eight fictional decisions.
 
@@ -93,7 +103,7 @@ pnpm install --frozen-lockfile --ignore-scripts
 pnpm start
 ```
 
-Choose **New run** and either advance stage by stage or run the whole case. Expect a few minutes depending on RPC, Friendbot and ledger timing. After completion choose **Open completed run**, then verify that deployment. **Return to published case** restores the original view. The server accepts only loopback connections. Keep it private. A deployment and public Testnet transactions occur when running the interactive workflow.
+Choose **Example → New run** and either advance stage by stage or run the whole case. Expect a few minutes depending on RPC, Friendbot and ledger timing. After completion choose **Open completed run**, then verify that deployment. **Return to published case** restores the original view. The server accepts only loopback connections. Keep it private. A deployment and public Testnet transactions occur when running the interactive workflow.
 
 For unattended reproduction or an independent audit, run these from the repository root.
 
